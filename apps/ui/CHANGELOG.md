@@ -1,5 +1,11 @@
 # @bilbomd/ui
 
+## 2.49.2
+
+### Patch Changes
+
+- f294c91: Update Node.js from 26.13.0 to 26.14.0 in the backend, UI and worker images.
+
 ## 2.49.1
 
 ### Patch Changes
