@@ -75,3 +75,5 @@ git push --follow-tags
   - Bump NodeJS to v22.12.0
   - Run `npm audit fix`
   - Start documenting version history
+
+<!-- CI trigger for PR #1280 (run the Mongo jobs); drop before merge -->
