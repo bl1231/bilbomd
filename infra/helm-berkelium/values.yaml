@@ -23,10 +23,10 @@ gateway:
 images:
   ui:
     repository: harbor.bk.lbl.gov/ghcr.io/bl1231/bilbomd-ui
-    tag: 2.49.0
+    tag: 2.49.1
   backend:
     repository: harbor.bk.lbl.gov/ghcr.io/bl1231/bilbomd-backend
-    tag: 3.2.0
+    tag: 3.2.1
   # The dispatcher and the per-job pods. Needs a release with dist/run-job.js.
   worker:
     repository: harbor.bk.lbl.gov/ghcr.io/bl1231/bilbomd-worker

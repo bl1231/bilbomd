@@ -103,7 +103,7 @@ services:
 
   # ------------------------------------------------------------------------------------
   backend:
-    image: ghcr.io/bl1231/bilbomd-backend:3.2.0
+    image: ghcr.io/bl1231/bilbomd-backend:3.2.1
     pull_policy: missing
     security_opt:
       - no-new-privileges:true
@@ -341,7 +341,7 @@ services:
 
   # ------------------------------------------------------------------------------------
   ui:
-    image: ghcr.io/bl1231/bilbomd-ui:2.49.0
+    image: ghcr.io/bl1231/bilbomd-ui:2.49.1
     pull_policy: missing
     security_opt:
       - seccomp:./seccomp/bilbomd-seccomp.json
