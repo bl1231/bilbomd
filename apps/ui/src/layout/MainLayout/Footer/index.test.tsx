@@ -1,131 +1,11 @@
 import { screen } from '@testing-library/react'
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect } from 'vitest'
 import Footer from './index'
-import { useGetConfigsQuery } from 'slices/configsApiSlice'
 import { version } from '../../../../package.json'
-import { FetchBaseQueryError } from '@reduxjs/toolkit/query/react'
 import { renderWithProviders } from 'test/test-utils'
 
-// Mock the RTK Query hook
-vi.mock('slices/configsApiSlice', () => ({
-  useGetConfigsQuery: vi.fn()
-}))
-
-interface ConfigData {
-  uiGitHash: string
-}
-
-// Use the correct types provided by RTK Query
-type QueryResult = ReturnType<typeof useGetConfigsQuery>
-
 describe('Footer Component', () => {
-  const mockConfig: ConfigData = {
-    uiGitHash: 'abc123'
-  }
-
-  const useGetConfigsQueryMock = vi.mocked(useGetConfigsQuery)
-
-  it('renders loading state', () => {
-    const loadingState: QueryResult = {
-      data: undefined,
-      error: undefined,
-      isLoading: true,
-      isFetching: false,
-      isSuccess: false,
-      isError: false,
-      isUninitialized: false,
-      status: 'pending',
-      refetch: vi.fn().mockResolvedValue({
-        data: undefined,
-        error: undefined,
-        isLoading: true,
-        isSuccess: false,
-        isError: false,
-        status: 'fulfilled'
-      })
-    }
-
-    useGetConfigsQueryMock.mockReturnValue(loadingState)
-    renderWithProviders(<Footer />)
-    expect(screen.getByText('Loading config data...')).toBeInTheDocument()
-  })
-
-  it('renders error state', () => {
-    const errorState: QueryResult = {
-      data: undefined,
-      error: { status: 500, data: 'Test error' } as FetchBaseQueryError,
-      isLoading: false,
-      isFetching: false,
-      isSuccess: false,
-      isError: true,
-      isUninitialized: false,
-      status: 'rejected',
-      refetch: vi.fn().mockResolvedValue({
-        data: undefined,
-        error: { status: 500, data: 'Refetch error' } as FetchBaseQueryError,
-        isLoading: false,
-        isSuccess: false,
-        isError: true,
-        status: 'rejected'
-      })
-    }
-
-    useGetConfigsQueryMock.mockReturnValue(errorState)
-    renderWithProviders(<Footer />)
-    expect(
-      screen.getByText('Error loading configuration data')
-    ).toBeInTheDocument()
-  })
-
-  it('renders no config state', () => {
-    const noConfigState: QueryResult = {
-      data: undefined,
-      error: undefined,
-      isLoading: false,
-      isFetching: false,
-      isSuccess: false,
-      isError: false,
-      isUninitialized: true,
-      status: 'uninitialized',
-      refetch: vi.fn().mockResolvedValue({
-        data: undefined,
-        error: undefined,
-        isLoading: false,
-        isSuccess: false,
-        isError: false,
-        status: 'fulfilled'
-      })
-    }
-
-    useGetConfigsQueryMock.mockReturnValue(noConfigState)
-    renderWithProviders(<Footer />)
-    expect(
-      screen.getByText('No configuration data available')
-    ).toBeInTheDocument()
-  })
-
   it('renders footer content correctly', () => {
-    const successState: QueryResult = {
-      data: mockConfig,
-      error: undefined,
-      isLoading: false,
-      isFetching: false,
-      isSuccess: true,
-      isError: false,
-      isUninitialized: false,
-      status: 'fulfilled',
-      refetch: vi.fn().mockResolvedValue({
-        data: mockConfig,
-        error: undefined,
-        isLoading: false,
-        isSuccess: true,
-        isError: false,
-        status: 'fulfilled'
-      })
-    }
-
-    useGetConfigsQueryMock.mockReturnValue(successState)
-
     renderWithProviders(<Footer />)
 
     expect(
@@ -139,10 +19,9 @@ describe('Footer Component', () => {
     expect(link).toHaveAttribute('target', '_blank')
     expect(link).toHaveAttribute('rel', 'noopener noreferrer')
 
+    // Version only: the git hash is no longer shown
     expect(
-      screen.getByText(`BilboMD v${version}-${mockConfig.uiGitHash}`, {
-        exact: false
-      })
+      screen.getByText(new RegExp(`BilboMD v${version.replace(/\./g, '\\.')}$`))
     ).toBeInTheDocument()
 
     // The GitHub link must not use break-all, which shattered the word

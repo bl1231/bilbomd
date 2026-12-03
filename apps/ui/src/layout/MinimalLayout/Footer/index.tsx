@@ -1,23 +1,10 @@
 import { Paper, Typography, Link } from '@mui/material'
 import { Box, Container } from '@mui/system'
 import { version } from '../../../../package.json'
-import { useGetConfigsQuery } from 'slices/configsApiSlice'
 import { blue } from '@mui/material/colors'
 import { Link as RouterLink } from 'react-router'
 
 const Footer = () => {
-  const {
-    data: config,
-    error: configError,
-    isLoading: configIsLoading
-  } = useGetConfigsQuery('configData')
-
-  if (configIsLoading) return <div>Loading config data...</div>
-  if (configError) return <div>Error loading configuration data</div>
-  if (!config) return <div>No configuration data available</div>
-
-  const gitHash = config.uiGitHash || ''
-
   return (
     <Paper
       className="footer-paper"
@@ -73,7 +60,7 @@ const Footer = () => {
             >
               SIBYLS Beamline
             </Link>
-            {' • '} BilboMD v{version}-{gitHash}
+            {' • '} BilboMD v{version}
           </Typography>
 
           <Typography>

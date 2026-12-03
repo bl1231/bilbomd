@@ -39,7 +39,8 @@ describe('ClippedDrawer Component', () => {
 
     // Minimal mock navigator with just the methods react-router expects
     const navigator = {
-      createHref: vi.fn(),
+      // The footer always renders router links, which need a real href
+      createHref: vi.fn(() => '/'),
       push: vi.fn(),
       replace: vi.fn(),
       go: vi.fn(),
