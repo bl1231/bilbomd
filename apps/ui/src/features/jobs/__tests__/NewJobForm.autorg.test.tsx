@@ -9,7 +9,8 @@ vi.mock('./../SAXSGuinierPlot', () => ({ default: () => null }))
 
 // AutoRg answers only when the test says so
 const autoRg = vi.hoisted(() => ({
-  resolve: (_: unknown) => {}
+  resolve: (_: unknown) => {},
+  requested: false
 }))
 vi.mock('../../../slices/jobsApiSlice', () => ({
   useAddNewJobMutation: () => [vi.fn(), { isSuccess: false }],
@@ -18,6 +19,7 @@ vi.mock('../../../slices/jobsApiSlice', () => ({
       unwrap: () =>
         new Promise((resolve) => {
           autoRg.resolve = resolve
+          autoRg.requested = true
         })
     }),
     { isLoading: false }
@@ -48,6 +50,7 @@ import NewJobForm from '../NewJobForm'
 describe('NewJobForm AutoRg', () => {
   beforeEach(() => {
     autoRg.resolve = () => {}
+    autoRg.requested = false
   })
 
   it('keeps what was changed while AutoRg ran', async () => {
@@ -67,5 +70,34 @@ describe('NewJobForm AutoRg', () => {
     )
     expect(screen.getByLabelText('Rg Max')).toHaveValue('45')
     expect(screen.getByLabelText('Title')).toHaveValue('my-job')
+  })
+
+  it('validates the Rg values AutoRg fills in', async () => {
+    const user = userEvent.setup()
+    render(<NewJobForm />, { wrapper: MemoryRouter })
+    const datInput = document.getElementById(
+      'dat_file-file-upload'
+    ) as HTMLInputElement
+    await user.upload(datInput, new File(['0.01 1 0.1'], 'data.dat'))
+    await waitFor(() => expect(autoRg.requested).toBe(true))
+    autoRg.resolve({ rg: 30, rg_min: 24, rg_max: 45, qmin: 0.01, qmax: 0.03 })
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Rg Max')).toHaveValue('45')
+    )
+    // Without clicking into the fields
+    await waitFor(() => {
+      expect(screen.getByLabelText('Rg Min')).not.toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
+      expect(screen.getByLabelText('Rg Max')).not.toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
+    })
+    expect(
+      screen.queryByText('Please provide a Minimum Rg value')
+    ).not.toBeInTheDocument()
   })
 })

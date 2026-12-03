@@ -189,7 +189,13 @@ const ResubmitJobForm = () => {
   const processSaxsFile = async (
     selectedFile: File,
     qUnits: BilboMDClassicJobFormValues['q_units'],
-    setFieldValue: FormikHelpers<BilboMDClassicJobFormValues>['setFieldValue']
+    {
+      setFieldValue,
+      setValues
+    }: Pick<
+      FormikHelpers<BilboMDClassicJobFormValues>,
+      'setFieldValue' | 'setValues'
+    >
   ) => {
     const analysis = await analyzeSaxsFile(selectedFile, qUnits)
     const isExpdataValid =
@@ -204,9 +210,14 @@ const ResubmitJobForm = () => {
     formData.append('q_units', qUnits)
     try {
       const { rg, rg_min, rg_max } = await calculateAutoRg(formData).unwrap()
-      void setFieldValue('rg', rg)
-      void setFieldValue('rg_min', rg_min)
-      void setFieldValue('rg_max', rg_max)
+      // One update, so validation sees all three: Formik validates each
+      // setFieldValue against the last rendered values
+      void setValues((prev) => ({
+        ...prev,
+        rg: String(rg),
+        rg_min: String(rg_min),
+        rg_max: String(rg_max)
+      }))
     } catch (error) {
       logger.error('Error:', error)
       void setFieldValue('rg_min', '')
@@ -344,6 +355,7 @@ const ResubmitJobForm = () => {
                   status,
                   setFieldValue,
                   setFieldTouched,
+                  setValues,
                   validateForm
                 }) => (
                   <Form>
@@ -608,11 +620,10 @@ const ResubmitJobForm = () => {
                             fileType="experimental SAXS data"
                             fileExt=".dat"
                             onFileChange={(selectedFile: File) =>
-                              processSaxsFile(
-                                selectedFile,
-                                values.q_units,
-                                setFieldValue
-                              )
+                              processSaxsFile(selectedFile, values.q_units, {
+                                setFieldValue,
+                                setValues
+                              })
                             }
                           />
                         </Grid>
@@ -622,11 +633,10 @@ const ResubmitJobForm = () => {
                           disabled={isSubmitting || isLoading}
                           onUnitsChange={(qUnits) => {
                             if (values.dat_file instanceof File) {
-                              void processSaxsFile(
-                                values.dat_file,
-                                qUnits,
-                                setFieldValue
-                              )
+                              void processSaxsFile(values.dat_file, qUnits, {
+                                setFieldValue,
+                                setValues
+                              })
                             }
                           }}
                         />

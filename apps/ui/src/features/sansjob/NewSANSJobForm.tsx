@@ -261,7 +261,8 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
                 handleChange,
                 handleBlur,
                 setFieldValue,
-                setFieldTouched
+                setFieldTouched,
+                setValues
               }) => (
                 <Form>
                   <Grid
@@ -387,9 +388,15 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
                             try {
                               const { rg, rg_min, rg_max } =
                                 await calculateAutoRg(formData).unwrap()
-                              void setFieldValue('rg', rg)
-                              void setFieldValue('rg_min', rg_min)
-                              void setFieldValue('rg_max', rg_max)
+                              // One update, so validation sees all three:
+                              // Formik validates each setFieldValue against
+                              // the last rendered values
+                              void setValues((prev) => ({
+                                ...prev,
+                                rg: rg ?? prev.rg,
+                                rg_min: rg_min ?? prev.rg_min,
+                                rg_max: rg_max ?? prev.rg_max
+                              }))
                             } catch (error) {
                               setAutoRgError(
                                 `Failed to calculate Rg from *.dat file. Please check the file format and try again. ${error}`
