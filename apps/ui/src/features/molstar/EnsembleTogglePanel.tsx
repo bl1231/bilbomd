@@ -98,15 +98,14 @@ const EnsembleTogglePanel = ({
               <ToggleButton
                 key={size}
                 value={size}
+                // Theme colors only, so both light and dark mode stay readable:
+                // selected matches a contained Button, unselected keeps MUI's
+                // transparent default
                 sx={{
                   '&.Mui-selected': {
                     backgroundColor: 'primary.main',
-                    color: 'white',
+                    color: 'primary.contrastText',
                     '&:hover': { backgroundColor: 'primary.dark' }
-                  },
-                  '&:not(.Mui-selected)': {
-                    backgroundColor: 'grey.100',
-                    color: 'text.disabled'
                   }
                 }}
               >
