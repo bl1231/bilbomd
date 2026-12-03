@@ -1,5 +1,12 @@
 # @bilbomd/ui
 
+## 2.49.4
+
+### Patch Changes
+
+- 5d97735: Show only the BilboMD version in the footer, without the git hash. The footer no longer waits on the config request.
+- 5d97735: Make the Mol* ensemble size toggle readable in dark mode by using theme colors instead of hardcoded light ones.
+
 ## 2.49.3
 
 ### Patch Changes
