@@ -61,7 +61,7 @@ backend:
   name: backend
   image:
     repository: ghcr.io/bl1231/bilbomd-backend
-    tag: 3.2.2
+    tag: 3.2.3
     pullPolicy: Always
     secret: ghcr
 
