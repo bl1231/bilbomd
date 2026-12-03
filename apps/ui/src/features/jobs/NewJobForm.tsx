@@ -225,10 +225,11 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     values: BilboMDClassicJobFormValues,
     {
       setFieldValue,
-      setFieldTouched
+      setFieldTouched,
+      setValues
     }: Pick<
       FormikHelpers<BilboMDClassicJobFormValues>,
-      'setFieldValue' | 'setFieldTouched'
+      'setFieldValue' | 'setFieldTouched' | 'setValues'
     >
   ) => {
     setAutoRgError(null)
@@ -257,11 +258,20 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
         await calculateAutoRg(formData).unwrap()
       // Only the fields AutoRg sets: writing back the values captured when
       // the file was picked would undo anything changed while it ran, such
-      // as a constraints file picked in the meantime
-      void setFieldValue('dat_file', selectedFile, false)
-      void setFieldValue('rg', String(rg), false)
-      void setFieldValue('rg_min', String(rg_min), false)
-      void setFieldValue('rg_max', String(rg_max), true)
+      // as a constraints file picked in the meantime. One update, so the
+      // validation it triggers sees all of them: Formik validates each
+      // setFieldValue against the last rendered values, which would still
+      // hold the old Rg Min when Rg Max is checked.
+      void setValues(
+        (prev) => ({
+          ...prev,
+          dat_file: selectedFile,
+          rg: String(rg),
+          rg_min: String(rg_min),
+          rg_max: String(rg_max)
+        }),
+        true
+      )
       void setFieldTouched('rg', true, false)
       void setFieldTouched('rg_min', true, false)
       void setFieldTouched('rg_max', true, false)
@@ -383,6 +393,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                 handleBlur,
                 setFieldValue,
                 setFieldTouched,
+                setValues,
                 validateForm
               }) => (
                 <Form>
@@ -719,7 +730,8 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                           onFileChange={(selectedFile: File) =>
                             processSaxsFile(selectedFile, values, {
                               setFieldValue,
-                              setFieldTouched
+                              setFieldTouched,
+                              setValues
                             })
                           }
                           existingFileName={
@@ -736,7 +748,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                             void processSaxsFile(
                               values.dat_file,
                               { ...values, q_units: qUnits },
-                              { setFieldValue, setFieldTouched }
+                              { setFieldValue, setFieldTouched, setValues }
                             )
                           }
                         }}
