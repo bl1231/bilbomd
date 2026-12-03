@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from 'test/test-utils'
+import { createTheme } from '@mui/material/styles'
+import { grey } from '@mui/material/colors'
+import { getDesignTokens } from 'themes/theme'
 import EnsembleTogglePanel from '../EnsembleTogglePanel'
 
 const baseProps = {
@@ -259,4 +262,41 @@ describe('EnsembleTogglePanel', () => {
       expect(onToggleStartingModel).toHaveBeenCalledTimes(1)
     })
   })
+
+  // Regression: the toggle once hardcoded light-mode colors (white text on
+  // primary, text.disabled on grey.100), which was unreadable in dark mode
+  describe.each(['light', 'dark'] as const)(
+    'ensemble toggle colors in %s mode',
+    (mode) => {
+      const theme = createTheme(getDesignTokens(mode))
+
+      const renderToggle = () =>
+        renderWithProviders(
+          <EnsembleTogglePanel
+            {...baseProps}
+            ensembleSizes={[1, 2]}
+            visibility={{ 1: true, 2: false }}
+          />,
+          { customTheme: theme }
+        )
+
+      it('shows the selected size in the theme primary colors', () => {
+        renderToggle()
+        expect(screen.getByRole('button', { name: 'Size 1' })).toHaveStyle({
+          backgroundColor: theme.palette.primary.main,
+          color: theme.palette.primary.contrastText
+        })
+      })
+
+      it('leaves unselected sizes on the theme defaults', () => {
+        renderToggle()
+        const unselected = screen.getByRole('button', { name: 'Size 2' })
+        expect(unselected).toHaveStyle({ color: theme.palette.action.active })
+        expect(unselected).not.toHaveStyle({ backgroundColor: grey[100] })
+        expect(unselected).not.toHaveStyle({
+          backgroundColor: theme.palette.primary.main
+        })
+      })
+    }
+  )
 })
