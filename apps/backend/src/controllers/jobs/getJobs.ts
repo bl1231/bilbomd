@@ -16,6 +16,21 @@ import { buildCombinedJobs } from '../../services/multi/combinedJobs.js'
 // May see every job's details (same roles as verifyJobOwnership)
 const PRIVILEGED_ROLES = ['Admin', 'Manager']
 
+// The jobs list never shows MultiFoXS ensembles, and they are most of a
+// job's size (~47 MB of 49 MB for 246 jobs). Leave them out of the list;
+// the job page gets them from getJobById. See #1362.
+const RESULTS_WITH_ENSEMBLES = [
+  'classic',
+  'auto',
+  'alphafold',
+  'openfold',
+  'bioemu',
+  'sans'
+]
+export const JOB_LIST_PROJECTION: Record<string, 0> = Object.fromEntries(
+  RESULTS_WITH_ENSEMBLES.map((key) => [`results.${key}.ensembles`, 0])
+)
+
 // Helper to resolve username from user field
 type UserField =
   | IUser
@@ -104,8 +119,14 @@ const getAllJobs = async (req: Request, res: Response) => {
 
     // Fetch jobs from both Job and MultiJob collections
     const [DBjobs, DBmultiJobs] = await Promise.all([
-      Job.find(jobFilter).populate('user').lean<IJob[]>().exec(),
-      MultiJob.find(jobFilter).populate('user').lean<IMultiJob[]>().exec()
+      Job.find(jobFilter, JOB_LIST_PROJECTION)
+        .populate('user')
+        .lean<IJob[]>()
+        .exec(),
+      MultiJob.find(jobFilter, JOB_LIST_PROJECTION)
+        .populate('user')
+        .lean<IMultiJob[]>()
+        .exec()
     ])
     logger.debug(
       `Fetched ${DBjobs.length} jobs and ${DBmultiJobs.length} multi-jobs`

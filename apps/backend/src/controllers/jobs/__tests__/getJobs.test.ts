@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import type { Request, Response } from 'express'
 import { Types } from 'mongoose'
-import { getAllJobs, getJobById } from '../getJobs.js'
+import { getAllJobs, getJobById, JOB_LIST_PROJECTION } from '../getJobs.js'
 import { buildMultiJobDTO } from '../utils/jobDTOMapper.js'
 import { buildCombinedJobs } from '../../../services/multi/combinedJobs.js'
 
@@ -174,7 +174,7 @@ describe('getAllJobs', () => {
 
     await getAllJobs(mockReq as Request, mockRes)
 
-    expect(mockJobFind).toHaveBeenCalledWith({})
+    expect(mockJobFind).toHaveBeenCalledWith({}, JOB_LIST_PROJECTION)
     expect(mockRes.status).toHaveBeenCalledWith(200)
   })
 
@@ -201,7 +201,7 @@ describe('getAllJobs', () => {
 
     await getAllJobs(mockReq as Request, mockRes)
 
-    expect(mockJobFind).toHaveBeenCalledWith({})
+    expect(mockJobFind).toHaveBeenCalledWith({}, JOB_LIST_PROJECTION)
     expect(mockRes.status).toHaveBeenCalledWith(200)
   })
 
@@ -232,9 +232,12 @@ describe('getAllJobs', () => {
 
     await getAllJobs(mockReq as Request, mockRes)
 
-    expect(mockJobFind).toHaveBeenCalledWith({
-      $or: [{ user: userId }, { 'user._id': userId }]
-    })
+    expect(mockJobFind).toHaveBeenCalledWith(
+      {
+        $or: [{ user: userId }, { 'user._id': userId }]
+      },
+      JOB_LIST_PROJECTION
+    )
     expect(mockRes.status).toHaveBeenCalledWith(200)
   })
 
@@ -357,6 +360,17 @@ describe('getAllJobs', () => {
     expect(mockRes.json).toHaveBeenCalledWith({
       message: 'Internal Server Error - getAllJobs'
     })
+  })
+})
+
+describe('JOB_LIST_PROJECTION', () => {
+  it('leaves MultiFoXS ensembles out of the jobs list', () => {
+    expect(JOB_LIST_PROJECTION).toMatchObject({
+      'results.classic.ensembles': 0,
+      'results.auto.ensembles': 0
+    })
+    // Exclusion-only, so every other field the list shows is still returned
+    expect(Object.values(JOB_LIST_PROJECTION).every((v) => v === 0)).toBe(true)
   })
 })
 
