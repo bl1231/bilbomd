@@ -1,5 +1,11 @@
 # @bilbomd/ui
 
+## 2.49.3
+
+### Patch Changes
+
+- 431aeed: Validate the Rg values AutoRg fills in from a SAXS/SANS file right away, so Rg Min and Rg Max no longer show as errors until clicked
+
 ## 2.49.2
 
 ### Patch Changes
