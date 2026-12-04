@@ -1,5 +1,14 @@
 # @bilbomd/backend
 
+## 3.2.4
+
+### Patch Changes
+
+- Updated dependencies [2c80dec]
+  - @bilbomd/mongodb-schema@2.16.1
+  - @bilbomd/bilbomd-types@1.22.3
+  - @bilbomd/md-utils@2.0.2
+
 ## 3.2.3
 
 ### Patch Changes
