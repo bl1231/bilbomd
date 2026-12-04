@@ -21,6 +21,7 @@ interface IBilboMDSteps {
   bioemu?: IStepStatus
   reduce?: IStepStatus
   rnaview?: IStepStatus
+  cif2pdb?: IStepStatus
   pdb2crd?: IStepStatus
   pae?: IStepStatus
   autorg?: IStepStatus

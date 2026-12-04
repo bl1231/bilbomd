@@ -29,6 +29,7 @@ import { runFoXS } from '../functions/foxs-functions.js'
 import { runSingleFoXS } from '../functions/foxs-analysis.js'
 import { prepareBilboMDResults } from '../functions/prepare-results.js'
 import { enqueueMakeMovie } from '../functions/movie-enqueuer.js'
+import { updateStepStatus } from '../functions/mongo-utils.js'
 import { config } from '../../config/config.js'
 import type { PipelineStep } from './runPipeline.js'
 
@@ -74,16 +75,25 @@ export const openmmRunners: MDRunners<OmmJob> = {
   md: runOmmMD
 }
 
-// Convert an uploaded mmCIF to PDB before anything engine-specific
+// Convert an uploaded mmCIF to PDB before anything engine-specific. Its
+// cif2pdb step only appears on jobs that uploaded a CIF, so a conversion
+// error shows up on the job page.
 export const cifToPdbStep = <
-  J extends { uuid: string; pdb_file?: string }
+  J extends IBilboMDPDBJob | IBilboMDAutoJob | IBilboMDSANSJob
 >(): PipelineStep<J> => ({
   label: 'cif-to-pdb',
+  stepKey: 'cif2pdb',
   when: ({ job }) => Boolean(job.pdb_file?.toLowerCase().endsWith('.cif')),
   run: async ({ job }) => {
-    job.pdb_file = await runCifToPdb({
-      uuid: job.uuid,
-      pdb_file: job.pdb_file as string
+    const cifFile = job.pdb_file as string
+    await updateStepStatus(job, 'cif2pdb', {
+      status: 'Running',
+      message: `Converting ${cifFile} to PDB format.`
+    })
+    job.pdb_file = await runCifToPdb({ uuid: job.uuid, pdb_file: cifFile })
+    await updateStepStatus(job, 'cif2pdb', {
+      status: 'Success',
+      message: `Converted ${cifFile} to ${job.pdb_file}.`
     })
   }
 })
