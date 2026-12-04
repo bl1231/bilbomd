@@ -1,0 +1,74 @@
+# --------------------------------------------------------------------------------------------------
+# Optional override for docker-compose.local.yml: run the worker's OpenMM MD under NVIDIA MPS.
+#
+# Each job runs OpenMM MD at several Rg values. Without MPS, runs that share a GPU take turns on
+# it, so running them at once is slower than one after another. MPS lets them share the GPU at
+# the same time (A100, 8.3k atoms: 6 Rg runs in 3.1 min under MPS vs 13 min one after another).
+#
+# This file adds an `mps` service that runs the MPS daemon, connects the worker(s) to it, and
+# sets OPENMM_MD_CONCURRENCY=6. It works with `replicas: 2` in docker-compose.local.yml; all
+# workers share the one daemon. Without this file, leave OPENMM_MD_CONCURRENCY at 1.
+#
+# To start services with MPS, list both files:
+#
+#  docker compose --env-file .env.local -f docker-compose.local.yml -f docker-compose.local.mps.yml -p bilbomd-local up -d
+#
+# or, with the deploy script:
+#
+#  BILBOMD_LOCAL_MPS=1 ./deploy-to-beamline.sh up local
+#
+# If the mps container restarts, restart the worker(s) too: they are attached to the old
+# daemon's IPC namespace. Like the worker, the daemon uses the first GPU (`count: 1`).
+# --------------------------------------------------------------------------------------------------
+volumes:
+  mps-pipe:
+
+services:
+  # The MPS control daemon. nvidia-cuda-mps-control comes from the NVIDIA container toolkit, so
+  # any image with a shell works; the worker image is used because it is already pulled.
+  mps:
+    image: ghcr.io/bl1231/bilbomd-worker:2.29.9
+    pull_policy: missing
+    entrypoint: ['nvidia-cuda-mps-control', '-f']
+    security_opt:
+      - seccomp:./seccomp/bilbomd-seccomp.json
+      - no-new-privileges:true
+    ipc: shareable
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    restart: always
+    read_only: true
+    user: '${UID:-1001}:${GID:-1001}'
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp
+    volumes:
+      - mps-pipe:/run/nvidia-mps
+    environment:
+      - CUDA_MPS_PIPE_DIRECTORY=/run/nvidia-mps
+      - CUDA_MPS_LOG_DIRECTORY=/tmp/mps-log
+    healthcheck:
+      test: ['CMD-SHELL', 'echo get_server_list | nvidia-cuda-mps-control']
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 5s
+
+  # Merged into the worker service from docker-compose.local.yml.
+  worker:
+    ipc: 'service:mps'
+    volumes:
+      - mps-pipe:/run/nvidia-mps
+    environment:
+      # All 6 Rg runs at once; only faster than one after another because of MPS.
+      - OPENMM_MD_CONCURRENCY=${OPENMM_MD_CONCURRENCY:-6}
+      - CUDA_MPS_PIPE_DIRECTORY=/run/nvidia-mps
+    depends_on:
+      mps:
+        condition: service_healthy
