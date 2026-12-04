@@ -96,7 +96,7 @@ services:
       - app-network
 
   backend:
-    image: ghcr.io/bl1231/bilbomd-backend:3.2.3
+    image: ghcr.io/bl1231/bilbomd-backend:3.2.4
     pull_policy: always
     security_opt:
       - seccomp:./seccomp/bilbomd-seccomp.json
@@ -123,7 +123,7 @@ services:
       start_period: 10s
 
   worker:
-    image: ghcr.io/bl1231/bilbomd-worker:2.29.9
+    image: ghcr.io/bl1231/bilbomd-worker:2.29.10
     pull_policy: always
     security_opt:
       - seccomp:./seccomp/bilbomd-seccomp.json
@@ -164,7 +164,7 @@ services:
       start_period: 10s
 
   ui:
-    image: ghcr.io/bl1231/bilbomd-ui:2.49.4
+    image: ghcr.io/bl1231/bilbomd-ui:2.49.5
     pull_policy: always
     security_opt:
       - seccomp:./seccomp/bilbomd-seccomp.json
