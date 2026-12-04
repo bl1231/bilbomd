@@ -75,15 +75,18 @@ def convert(input_cif: str, output_pdb: str) -> list[str]:
 
     source = input_cif
     tmp_path = None
-    if added:
-        fd, tmp_path = tempfile.mkstemp(suffix=".cif")
-        os.close(fd)
-        io = MMCIFIO()
-        io.set_dict(cif)
-        io.save(tmp_path)
-        source = tmp_path
-
     try:
+        if added:
+            # Re-write the patched dictionary next to the output, then parse that
+            fd, tmp_path = tempfile.mkstemp(
+                suffix=".cif", dir=os.path.dirname(os.path.abspath(output_pdb))
+            )
+            os.close(fd)
+            writer = MMCIFIO()
+            writer.set_dict(cif)
+            writer.save(tmp_path)
+            source = tmp_path
+
         structure = MMCIFParser(QUIET=True).get_structure("structure", source)
         if not any(True for _ in structure.get_atoms()):
             raise CifConversionError("The mmCIF file contains no atoms")

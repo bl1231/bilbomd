@@ -31,8 +31,13 @@ const prepareNerscInputs = async (job: IJob): Promise<void> => {
     message: `Converting ${pdbFile} to PDB format.`
   })
   let converted: string
+  // Anything that fails before Success marks the step Error, so it never
+  // stays Running on a failed job
   try {
     converted = await runCifToPdb({ uuid: job.uuid, pdb_file: pdbFile })
+    job.set('pdb_file', converted)
+    await job.save()
+    await setParamsPdbFile(job.uuid, converted)
   } catch (error) {
     await updateStepStatus(job, 'cif2pdb', {
       status: 'Error',
@@ -40,9 +45,6 @@ const prepareNerscInputs = async (job: IJob): Promise<void> => {
     })
     throw error
   }
-  job.set('pdb_file', converted)
-  await job.save()
-  await setParamsPdbFile(job.uuid, converted)
   await updateStepStatus(job, 'cif2pdb', {
     status: 'Success',
     message: `Converted ${pdbFile} to ${converted}.`

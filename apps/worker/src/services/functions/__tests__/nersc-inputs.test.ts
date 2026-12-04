@@ -123,9 +123,26 @@ describe('prepareNerscInputs', () => {
       status: 'Error',
       message: 'Error in step cif2pdb: cif_to_pdb failed'
     })
-
     expect(doc.pdb_file).toBe('model.cif')
     expect(mock.save).not.toHaveBeenCalled()
     expect(await fs.readJson(paramsPath())).toEqual(before)
+  })
+
+  it('marks the step Error when params.json cannot be updated after conversion', async () => {
+    await fs.remove(paramsPath())
+    const { job } = makeJob({ pdb_file: 'model.cif' })
+
+    await expect(prepareNerscInputs(job)).rejects.toThrow()
+
+    expect(updateStepStatus).toHaveBeenLastCalledWith(
+      job,
+      'cif2pdb',
+      expect.objectContaining({ status: 'Error' })
+    )
+    expect(updateStepStatus).not.toHaveBeenCalledWith(
+      job,
+      'cif2pdb',
+      expect.objectContaining({ status: 'Success' })
+    )
   })
 })

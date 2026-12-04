@@ -80,6 +80,25 @@ class TestCifToPdb:
         assert "Traceback" not in err
         assert "\n" not in err
 
+    def test_patched_file_write_failure_is_readable_and_cleaned_up(
+        self, tmp_path, monkeypatch
+    ):
+        cif = write_cif(tmp_path / "in.cif", with_occ_b=False)
+        out_dir = tmp_path / "out"
+        out_dir.mkdir()
+
+        def fail_save(self, *args, **kwargs):
+            raise OSError("No space left on device")
+
+        monkeypatch.setattr(c2p.MMCIFIO, "save", fail_save)
+        try:
+            c2p.convert(str(cif), str(out_dir / "out.pdb"))
+        except c2p.CifConversionError as exc:
+            assert "No space left on device" in str(exc)
+        else:
+            raise AssertionError("expected CifConversionError")
+        assert list(out_dir.iterdir()) == []
+
     def test_main_succeeds_and_notes_filled_columns(self, tmp_path, capsys):
         cif = write_cif(tmp_path / "in.cif", with_occ_b=False)
         out = tmp_path / "out.pdb"
