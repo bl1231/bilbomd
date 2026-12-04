@@ -86,6 +86,12 @@ const getStepDetails = (stepName: string): StepDetails => {
         tooltipMessage:
           'In this step we determine the Radius of gyration for your SAXS data.'
       }
+    case 'cif2pdb':
+      return {
+        friendlyName: 'Convert mmCIF to PDB',
+        tooltipMessage:
+          'In this step your mmCIF model is converted to PDB format for the rest of the pipeline.'
+      }
     case 'pdb2crd':
       return { friendlyName: 'Convert PDB to CRD', tooltipMessage: '' }
     case 'minimize':

@@ -19,6 +19,7 @@ const stepsSchema = new Schema<IBilboMDSteps>({
   bioemu: { type: stepStatusSchema, required: false },
   reduce: { type: stepStatusSchema, required: false },
   rnaview: { type: stepStatusSchema, required: false },
+  cif2pdb: { type: stepStatusSchema, required: false },
   pdb2crd: { type: stepStatusSchema, required: false },
   pae: { type: stepStatusSchema, required: false },
   autorg: { type: stepStatusSchema, required: false },

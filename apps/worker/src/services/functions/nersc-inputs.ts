@@ -3,7 +3,9 @@ import fs from 'fs-extra'
 import { IJob } from '@bilbomd/mongodb-schema'
 import { config } from '../../config/config.js'
 import { logger } from '../../helpers/loggers.js'
+import { getErrorMessage } from '../../helpers/errors.js'
 import { runCifToPdb } from './pdb-to-crd.js'
+import { updateStepStatus } from './mongo-utils.js'
 
 // gen-openmm-slurm-file.py runs on a Perlmutter login node and reads pdb_file
 // from params.json to strip waters/ions and pick the force field before any
@@ -24,10 +26,27 @@ const prepareNerscInputs = async (job: IJob): Promise<void> => {
   const pdbFile = job.get('pdb_file') as string | undefined
   if (!pdbFile?.toLowerCase().endsWith('.cif')) return
 
-  const converted = await runCifToPdb({ uuid: job.uuid, pdb_file: pdbFile })
+  await updateStepStatus(job, 'cif2pdb', {
+    status: 'Running',
+    message: `Converting ${pdbFile} to PDB format.`
+  })
+  let converted: string
+  try {
+    converted = await runCifToPdb({ uuid: job.uuid, pdb_file: pdbFile })
+  } catch (error) {
+    await updateStepStatus(job, 'cif2pdb', {
+      status: 'Error',
+      message: `Error in step cif2pdb: ${getErrorMessage(error)}`
+    })
+    throw error
+  }
   job.set('pdb_file', converted)
   await job.save()
   await setParamsPdbFile(job.uuid, converted)
+  await updateStepStatus(job, 'cif2pdb', {
+    status: 'Success',
+    message: `Converted ${pdbFile} to ${converted}.`
+  })
   logger.info(`prepareNerscInputs: ${job.uuid} now uses ${converted}`)
 }
 

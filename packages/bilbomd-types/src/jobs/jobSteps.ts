@@ -17,6 +17,7 @@ export interface JobStepsDTO {
   bioemu?: StepStatus
   reduce?: StepStatus
   rnaview?: StepStatus
+  cif2pdb?: StepStatus
   pdb2crd?: StepStatus
   pae?: StepStatus
   autorg?: StepStatus

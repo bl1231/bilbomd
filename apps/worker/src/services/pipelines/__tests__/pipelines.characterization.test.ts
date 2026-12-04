@@ -388,7 +388,7 @@ describe('pdb pipeline', () => {
         "log:Using MD engine: OpenMM",
         "init",
         "progress:10",
-        "step:cif-to-pdb:-",
+        "step:cif-to-pdb:cif2pdb",
         "log:start cif-to-pdb",
       ]
     `)

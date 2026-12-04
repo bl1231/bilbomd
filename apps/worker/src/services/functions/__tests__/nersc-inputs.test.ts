@@ -4,9 +4,10 @@ import path from 'path'
 import fs from 'fs-extra'
 import type { IJob } from '@bilbomd/mongodb-schema'
 
-const { state, runCifToPdb } = vi.hoisted(() => ({
+const { state, runCifToPdb, updateStepStatus } = vi.hoisted(() => ({
   state: { uploadDir: '' },
-  runCifToPdb: vi.fn()
+  runCifToPdb: vi.fn(),
+  updateStepStatus: vi.fn()
 }))
 
 vi.mock('../../../config/config.js', () => ({
@@ -18,6 +19,8 @@ vi.mock('../../../config/config.js', () => ({
 }))
 
 vi.mock('../pdb-to-crd.js', () => ({ runCifToPdb }))
+
+vi.mock('../mongo-utils.js', () => ({ updateStepStatus }))
 
 vi.mock('../../../helpers/loggers.js', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
@@ -51,6 +54,7 @@ beforeEach(async () => {
   })
   runCifToPdb.mockReset()
   runCifToPdb.mockResolvedValue('model.pdb')
+  updateStepStatus.mockReset()
 })
 
 afterEach(async () => {
@@ -75,6 +79,14 @@ describe('prepareNerscInputs', () => {
       rg_min: 20
     })
     expect(await fs.pathExists(`${paramsPath()}.tmp`)).toBe(false)
+    expect(updateStepStatus.mock.calls.map((c) => c[2].status)).toEqual([
+      'Running',
+      'Success'
+    ])
+    expect(updateStepStatus).toHaveBeenLastCalledWith(job, 'cif2pdb', {
+      status: 'Success',
+      message: 'Converted model.cif to model.pdb.'
+    })
   })
 
   it('treats the extension case-insensitively', async () => {
@@ -95,6 +107,7 @@ describe('prepareNerscInputs', () => {
     await prepareNerscInputs(job)
 
     expect(runCifToPdb).not.toHaveBeenCalled()
+    expect(updateStepStatus).not.toHaveBeenCalled()
     expect(mock.save).not.toHaveBeenCalled()
     expect(await fs.readJson(paramsPath())).toEqual(before)
   })
@@ -105,6 +118,11 @@ describe('prepareNerscInputs', () => {
     const { job, doc, mock } = makeJob({ pdb_file: 'model.cif' })
 
     await expect(prepareNerscInputs(job)).rejects.toThrow('cif_to_pdb failed')
+
+    expect(updateStepStatus).toHaveBeenLastCalledWith(job, 'cif2pdb', {
+      status: 'Error',
+      message: 'Error in step cif2pdb: cif_to_pdb failed'
+    })
 
     expect(doc.pdb_file).toBe('model.cif')
     expect(mock.save).not.toHaveBeenCalled()

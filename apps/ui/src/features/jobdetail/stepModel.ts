@@ -23,6 +23,7 @@ const STEP_ORDER = [
   'reduce',
   'rnaview',
   'kgs',
+  'cif2pdb',
   'pdb2crd',
   'pae',
   'minimize',
