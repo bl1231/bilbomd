@@ -43,7 +43,8 @@ export const composeFiles = [
   'infra/docker-compose-epyc.dev.yml',
   'infra/docker-compose-epyc.prod.yml',
   'infra/docker-compose-hyperion.dev.yml',
-  'infra/docker-compose-hyperion.prod.yml'
+  'infra/docker-compose-hyperion.prod.yml',
+  'infra/docker-compose.local.yml'
 ]
 
 // Helm charts: each Chart.yaml with the values files whose changes bump it.
