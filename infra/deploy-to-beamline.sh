@@ -25,6 +25,8 @@ set -euo pipefail
 #   BILBOMD_HYPERION_HOST  ssh destination for hyperion  (default: hyperion)
 #   BILBOMD_REMOTE_DIR     checkout on the hosts, relative to the remote $HOME
 #                          or absolute                   (default: projects/bilbomd)
+#   BILBOMD_LOCAL_MPS      1 = also load docker-compose.local.mps.yml, which runs
+#                          OpenMM MD under NVIDIA MPS     (local only; default: 0)
 #
 # Keep this file bash 3.2 compatible — that is what macOS ships.
 
@@ -184,10 +186,14 @@ PROJECT_NAME="bilbomd-$ENV_NAME"
 set_target() {
   TARGET="$1"
   NEEDS_INTEL=0
+  MPS_COMPOSE_FILE=""
   case "$ENV_NAME:$TARGET" in
     local:local)
       ENV_FILE=".env.local"
       COMPOSE_FILE="docker-compose.local.yml"
+      if [[ "${BILBOMD_LOCAL_MPS:-0}" == 1 ]]; then
+        MPS_COMPOSE_FILE="docker-compose.local.mps.yml"
+      fi
       ;;
     dev:epyc|prod:epyc)
       ENV_FILE=".env.$ENV_NAME"
@@ -224,13 +230,14 @@ is_hyperion_service() {
 # --- per-target work -----------------------------------------------------------
 
 compose() {
-  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" -p "$PROJECT_NAME" "$@"
+  docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" \
+    ${MPS_COMPOSE_FILE:+-f "$MPS_COMPOSE_FILE"} -p "$PROJECT_NAME" "$@"
 }
 
 # Run (or, under --dry-run, just print) a docker compose invocation.
 run_compose() {
   if [[ $DRY_RUN -eq 1 ]]; then
-    echo -e "${YELLOW}[dry-run]${NC} docker compose --env-file $ENV_FILE -f $COMPOSE_FILE -p $PROJECT_NAME $*"
+    echo -e "${YELLOW}[dry-run]${NC} docker compose --env-file $ENV_FILE -f $COMPOSE_FILE${MPS_COMPOSE_FILE:+ -f $MPS_COMPOSE_FILE} -p $PROJECT_NAME $*"
     return 0
   fi
   compose "$@"
@@ -242,6 +249,7 @@ preflight() {
   docker info >/dev/null 2>&1 || die "Cannot talk to the Docker daemon. Is it running, and are you in the docker group?"
 
   [[ -f "$COMPOSE_FILE" ]] || die "Compose file not found: $PWD/$COMPOSE_FILE"
+  [[ -z "$MPS_COMPOSE_FILE" || -f "$MPS_COMPOSE_FILE" ]] || die "Compose file not found: $PWD/$MPS_COMPOSE_FILE"
   [[ -f "$ENV_FILE" ]] || die "Env file not found: $PWD/$ENV_FILE (copy .env.example and edit it)"
 
   local err

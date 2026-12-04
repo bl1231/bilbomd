@@ -17,6 +17,9 @@
 # To stop and remove services:
 #
 #  docker compose --env-file .env.local -f docker-compose.local.yml -p bilbomd-local down
+#
+# Optional: to run OpenMM MD faster under NVIDIA MPS, add `-f docker-compose.local.mps.yml`
+# after this file in the commands above (see that file for details).
 # --------------------------------------------------------------------------------------------------
 volumes:
   mongodb:

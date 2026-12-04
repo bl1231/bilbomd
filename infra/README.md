@@ -21,6 +21,7 @@ infra/
 ├── berkelium.sh              Berkelium Helm release: deploy, status, diff, rollback
 ├── assign-role.sh            grant or remove a user role in a compose stack's MongoDB
 ├── docker-compose*.yml       one file per compose target
+│                             (plus docker-compose.local.mps.yml, an optional MPS override)
 ├── seccomp/                  seccomp profile the compose services use
 ├── worker-passwd-epyc        /etc/passwd for epyc's worker containers
 ├── helm-nersc/               NERSC Spin chart
