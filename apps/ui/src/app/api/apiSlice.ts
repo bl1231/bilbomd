@@ -8,6 +8,7 @@ import {
 import { setCredentials } from '../../slices/authSlice'
 import type { AppDispatch, RootState } from '../store'
 import { logger } from 'utils/logger'
+import { diagnosticsSession, recordFailedRequest } from 'utils/diagnostics'
 
 export const baseURL =
   process.env.NODE_ENV === 'test' ? 'http://localhost:3003/api/v1' : '/api/v1'
@@ -66,6 +67,27 @@ const baseQueryWithReauth: BaseQueryFn<
   return result
 }
 
+// Remembers requests that failed, for a bug report to include if the user
+// sends one. Nothing leaves the browser unless they do.
+const baseQueryWithDiagnostics: BaseQueryFn<
+  string | FetchArgs,
+  unknown,
+  FetchBaseQueryError
+> = async (args, api, extraOptions) => {
+  const startedIn = diagnosticsSession()
+  const result = await baseQueryWithReauth(args, api, extraOptions)
+  if (result.error) {
+    const { url, method } = typeof args === 'string' ? { url: args } : args
+    recordFailedRequest(
+      method ?? 'GET',
+      `${baseURL}${url}`,
+      result.error.status,
+      startedIn
+    )
+  }
+  return result
+}
+
 // Swaps the refresh cookie for a new access token, like baseQueryWithReauth
 // does on a 403. For requests made outside RTK Query (the job event stream).
 // Returns whether a new token was stored.
@@ -88,7 +110,7 @@ export const refreshAccessToken = async (
 }
 
 export const apiSlice = createApi({
-  baseQuery: baseQueryWithReauth,
+  baseQuery: baseQueryWithDiagnostics,
   tagTypes: [
     'Job',
     'User',
@@ -101,7 +123,8 @@ export const apiSlice = createApi({
     'MovieAsset',
     'PublicJob',
     'PublicMovieAsset',
-    'Analytics'
+    'Analytics',
+    'UserReport'
   ],
   endpoints: () => ({})
 })

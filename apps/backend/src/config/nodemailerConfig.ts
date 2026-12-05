@@ -183,11 +183,60 @@ const sendDeleteAccountSuccessEmail = (email: string, username: string) => {
     })
 }
 
+interface UserReportEmail {
+  recipients: string[]
+  kind: 'bug' | 'suggestion'
+  username: string
+  email: string
+  body: string
+  pageUrl: string
+  /** One line, e.g. "Firefox 140 on macOS · 1 failed request · 0 page errors" */
+  diagnostics: string
+  url: string
+}
+
+// Tells staff about a bug report or suggestion; replies go to the user
+const sendUserReportEmail = (report: UserReportEmail) => {
+  const kindLabel = report.kind === 'bug' ? 'bug report' : 'suggestion'
+  if (report.recipients.length === 0) {
+    logger.warn(`No staff recipients for ${kindLabel} from ${report.username}`)
+    return
+  }
+  const firstLine = report.body.split('\n')[0].slice(0, 60)
+
+  const mailOptions = {
+    from: user,
+    to: report.recipients.join(', '),
+    replyTo: report.email,
+    subject: `BilboMD ${kindLabel} from ${report.username}: ${firstLine}`,
+    template: 'userReport',
+    context: {
+      kindLabel,
+      username: report.username,
+      email: report.email,
+      body: report.body,
+      pageUrl: report.pageUrl,
+      diagnostics: report.diagnostics,
+      url: report.url
+    }
+  }
+
+  transporter
+    .sendMail(mailOptions)
+    .then(() => {
+      logger.info(`Sent ${kindLabel} from ${report.username} to staff`)
+    })
+    .catch((error) => {
+      logger.error(`Error sending ${kindLabel} email: ${error}`)
+    })
+}
+
 export {
   sendVerificationEmail,
   sendMagickLinkEmail,
   sendOtpEmailLocal,
   sendOtpEmail,
   sendUpdatedEmailMessage,
-  sendDeleteAccountSuccessEmail
+  sendDeleteAccountSuccessEmail,
+  sendUserReportEmail
 }

@@ -35,6 +35,7 @@ import externalRoutes from './routes/external.js'
 import adminApiRoutes from './routes/admin-api.js'
 import publicJobsRoutes from './routes/public.js'
 import exampleData from './routes/examples.js'
+import userReportRoutes from './routes/user-reports.js'
 import './workers/deleteBilboMDJobsWorker.js'
 import swaggerUi from 'swagger-ui-express'
 import swaggerSpec from './openapi/swagger.js'
@@ -137,6 +138,7 @@ v1Router.use('/magicklink', magicklinkRoutes)
 v1Router.use('/auth', authRoutes)
 v1Router.use('/jobs', jobsRoutes)
 v1Router.use('/users', usersRoutes)
+v1Router.use('/user-reports', userReportRoutes)
 v1Router.use('/af2pae', af2paeRoutes)
 v1Router.use('/autorg', autorgRoutes)
 v1Router.use('/mw-check', mwCheckRoutes)

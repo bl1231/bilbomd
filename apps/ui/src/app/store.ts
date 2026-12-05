@@ -3,6 +3,7 @@ import { apiSlice } from './api/apiSlice'
 import { superfacilityApiSlice } from './api/sfapiSlice'
 import authReducer from '../slices/authSlice'
 import jobEventsReducer from '../slices/jobEventsSlice'
+import { createDiagnosticsIdentityMiddleware } from './diagnosticsMiddleware'
 
 export const rootReducer = combineReducers({
   [apiSlice.reducerPath]: apiSlice.reducer,
@@ -26,7 +27,11 @@ export const setupStore = (preloadedState?: Partial<RootState>) => {
           ],
           ignoredPaths: ['api.queries']
         }
-      }).concat(apiSlice.middleware, superfacilityApiSlice.middleware),
+      }).concat(
+        apiSlice.middleware,
+        superfacilityApiSlice.middleware,
+        createDiagnosticsIdentityMiddleware()
+      ),
     preloadedState,
     devTools: true
   })

@@ -14,6 +14,10 @@ import MenuIcon from '@mui/icons-material/Menu'
 import { Link } from 'react-router'
 import { useGetConfigsQuery } from 'slices/configsApiSlice'
 import UserMenu from './UserMenu'
+import {
+  BugReportButton,
+  SuggestionButton
+} from 'features/userReports/UserReportButton'
 
 interface DevModeProps {
   mode: string
@@ -109,15 +113,20 @@ const Header = ({ onMenuClick }: HeaderProps) => {
               <DevMode mode={mode} />
             </Box>
 
-            {/* Right Side: account menu, which holds the color theme */}
+            {/* Right Side: feedback buttons, then the account menu (which
+                holds the color theme) */}
             <Box
               sx={{
                 display: 'flex',
                 alignItems: 'center',
                 ml: 'auto',
+                gap: 0.5,
                 minWidth: 0
               }}
             >
+              {/* Keyed: one user's draft isn't the next one's */}
+              <SuggestionButton key={`idea-${username}`} />
+              <BugReportButton key={`bug-${username}`} />
               <UserMenu
                 displayName={displayName}
                 username={username}
