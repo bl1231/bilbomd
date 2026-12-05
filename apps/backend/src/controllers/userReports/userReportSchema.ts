@@ -58,7 +58,9 @@ const failedRequestSchema = yup
 const pageErrorSchema = yup
   .object({
     at: yup.string().max(64).required(),
-    message: yup.string().max(LIMIT.message).required(),
+    // defined(), not required(): `Promise.reject(new Error())` has an empty
+    // message, and one such entry must not block every later report
+    message: yup.string().max(LIMIT.message).defined(),
     source: nullableString(LIMIT.url),
     stack: nullableString(LIMIT.stack)
   })

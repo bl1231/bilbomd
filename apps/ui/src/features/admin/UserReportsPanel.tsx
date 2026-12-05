@@ -9,6 +9,7 @@ import {
   Chip,
   CircularProgress,
   Link,
+  Pagination,
   Stack,
   Tab,
   Table,
@@ -25,6 +26,7 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import {
   USER_REPORT_LIMITS,
+  USER_REPORT_PAGE_SIZE,
   type UserReportDTO,
   type UserReportKind,
   type UserReportStatus
@@ -118,8 +120,16 @@ const Diagnostics = ({ report }: { report: UserReportDTO }) => {
   )
 }
 
-const ReportItem = ({ report }: { report: UserReportDTO }) => {
+export const ReportItem = ({ report }: { report: UserReportDTO }) => {
   const [note, setNote] = useState(report.staff_note)
+  // The note as last received. When a refetch brings someone else's newer
+  // note, take it unless this admin has edited the field, so Close/Reopen
+  // never sends a stale note back as if it were an edit.
+  const [receivedNote, setReceivedNote] = useState(report.staff_note)
+  if (report.staff_note !== receivedNote) {
+    setReceivedNote(report.staff_note)
+    if (note === receivedNote) setNote(report.staff_note)
+  }
   const [update, { isLoading, error }] = useUpdateUserReportMutation()
   const closed = report.status === 'closed'
   const firstLine = report.body.split('\n')[0]
@@ -255,10 +265,18 @@ const ReportItem = ({ report }: { report: UserReportDTO }) => {
 const UserReportsPanel = () => {
   const [kind, setKind] = useState<UserReportKind>('bug')
   const [status, setStatus] = useState<StatusFilter>('open')
+  const [page, setPage] = useState(1)
   const { data, isLoading, isFetching, error } = useGetUserReportsQuery({
     kind,
-    ...(status !== 'all' && { status })
+    ...(status !== 'all' && { status }),
+    page,
+    pageSize: USER_REPORT_PAGE_SIZE
   })
+  const pageCount = data ? Math.ceil(data.total / data.pageSize) : 0
+  // Closing the last open report on the last page leaves that page empty
+  if (data && page > 1 && page > pageCount && !isFetching) {
+    setPage(Math.max(pageCount, 1))
+  }
 
   return (
     <Box sx={{ p: 2 }}>
@@ -275,7 +293,10 @@ const UserReportsPanel = () => {
       >
         <Tabs
           value={kind}
-          onChange={(_event, value) => setKind(value)}
+          onChange={(_event, value) => {
+            setKind(value)
+            setPage(1)
+          }}
         >
           <Tab
             value="bug"
@@ -290,9 +311,11 @@ const UserReportsPanel = () => {
           size="small"
           exclusive
           value={status}
-          onChange={(_event, value: StatusFilter | null) =>
-            value && setStatus(value)
-          }
+          onChange={(_event, value: StatusFilter | null) => {
+            if (!value) return
+            setStatus(value)
+            setPage(1)
+          }}
           aria-label="Filter by status"
         >
           <ToggleButton value="open">Open</ToggleButton>
@@ -309,7 +332,7 @@ const UserReportsPanel = () => {
             `Failed to load ${KIND_LABEL[kind].toLowerCase()}`
           )}
         </Alert>
-      ) : !data || data.length === 0 ? (
+      ) : !data || data.reports.length === 0 ? (
         <Typography
           variant="body2"
           color="text.secondary"
@@ -320,12 +343,34 @@ const UserReportsPanel = () => {
         </Typography>
       ) : (
         <Box sx={{ opacity: isFetching ? 0.6 : 1 }}>
-          {data.map((report) => (
+          {data.reports.map((report) => (
             <ReportItem
               key={report.id}
               report={report}
             />
           ))}
+          {pageCount > 1 && (
+            <Stack
+              direction="row"
+              spacing={2}
+              sx={{ alignItems: 'center', justifyContent: 'flex-end', mt: 1 }}
+            >
+              <Typography
+                variant="body2"
+                color="text.secondary"
+              >
+                {(page - 1) * data.pageSize + 1}–
+                {(page - 1) * data.pageSize + data.reports.length} of{' '}
+                {data.total}
+              </Typography>
+              <Pagination
+                count={pageCount}
+                page={page}
+                onChange={(_event, value) => setPage(value)}
+                size="small"
+              />
+            </Stack>
+          )}
         </Box>
       )}
     </Box>

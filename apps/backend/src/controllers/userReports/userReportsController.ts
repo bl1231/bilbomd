@@ -5,10 +5,13 @@ import { User, UserReport, IUserReport } from '@bilbomd/mongodb-schema'
 import {
   USER_REPORT_KINDS,
   USER_REPORT_LIMITS,
+  USER_REPORT_MAX_PAGE_SIZE,
+  USER_REPORT_PAGE_SIZE,
   USER_REPORT_STATUSES,
   type UserReportCreate,
   type UserReportDiagnostics,
   type UserReportDTO,
+  type UserReportPage,
   type UserReportUpdate
 } from '@bilbomd/bilbomd-types'
 import { logger } from '../../middleware/loggers.js'
@@ -78,6 +81,7 @@ const submitUserReport = async (req: Request, res: Response): Promise<void> => {
     return
   }
 
+  let sender: { username: string; email: string }
   try {
     const user = await User.findOne({ username: req.user })
       .select('_id username email')
@@ -103,7 +107,24 @@ const submitUserReport = async (req: Request, res: Response): Promise<void> => {
           : undefined
     })
     logger.info(`User ${user.username} sent a ${payload.kind} report`)
+    sender = { username: user.username, email: user.email }
+  } catch (err) {
+    logger.error(`Error saving user report: ${err}`)
+    res.status(500).json({ message: 'Internal server error' })
+    return
+  }
 
+  // The report is saved, so acknowledge it whatever happens to the email:
+  // a 500 here would invite the user to send it again
+  res.status(201).json({ message: SENT_MESSAGE[payload.kind] })
+  void notifyStaff(payload, sender)
+}
+
+const notifyStaff = async (
+  payload: UserReportCreate,
+  user: { username: string; email: string }
+): Promise<void> => {
+  try {
     sendUserReportEmail({
       recipients: await staffRecipients(),
       kind: payload.kind,
@@ -114,17 +135,34 @@ const submitUserReport = async (req: Request, res: Response): Promise<void> => {
       diagnostics: summarizeDiagnostics(payload.diagnostics),
       url: getEnvVar('BILBOMD_URL')
     })
-
-    res.status(201).json({ message: SENT_MESSAGE[payload.kind] })
   } catch (err) {
-    logger.error(`Error saving user report: ${err}`)
-    res.status(500).json({ message: 'Internal server error' })
+    logger.error(
+      `Saved a ${payload.kind} report from ${user.username} but could not email staff: ${err}`
+    )
   }
 }
 
-/** Admins: newest first, optionally one kind and/or status. */
+const positiveInt = (value: unknown, fallback: number): number | null => {
+  if (value === undefined) return fallback
+  const n = Number(value)
+  return Number.isInteger(n) && n >= 1 ? n : null
+}
+
+/** Admins: newest first, a page at a time, optionally one kind and/or status. */
 const listUserReports = async (req: Request, res: Response): Promise<void> => {
   const { kind, status } = req.query
+  const page = positiveInt(req.query.page, 1)
+  const pageSize = positiveInt(req.query.pageSize, USER_REPORT_PAGE_SIZE)
+  if (
+    page === null ||
+    pageSize === null ||
+    pageSize > USER_REPORT_MAX_PAGE_SIZE
+  ) {
+    res.status(400).json({
+      message: `page must be 1 or more, and pageSize 1 to ${USER_REPORT_MAX_PAGE_SIZE}`
+    })
+    return
+  }
   const filter: Partial<Pick<IUserReport, 'kind' | 'status'>> = {}
   if (kind !== undefined) {
     if (!USER_REPORT_KINDS.includes(kind as IUserReport['kind'])) {
@@ -142,11 +180,21 @@ const listUserReports = async (req: Request, res: Response): Promise<void> => {
   }
 
   try {
-    const reports = await UserReport.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(500)
-      .lean<UserReportDocument[]>()
-    res.status(200).json(reports.map(toDTO))
+    const [reports, total] = await Promise.all([
+      UserReport.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .lean<UserReportDocument[]>(),
+      UserReport.countDocuments(filter)
+    ])
+    const body: UserReportPage = {
+      reports: reports.map(toDTO),
+      total,
+      page,
+      pageSize
+    }
+    res.status(200).json(body)
   } catch (err) {
     logger.error(`Error listing user reports: ${err}`)
     res.status(500).json({ message: 'Internal server error' })

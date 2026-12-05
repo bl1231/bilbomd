@@ -711,7 +711,7 @@ export const handlers = [
   ),
   // Bug reports and suggestions
   http.get('http://localhost:3003/api/v1/user-reports', () => {
-    return HttpResponse.json([])
+    return HttpResponse.json({ reports: [], total: 0, page: 1, pageSize: 25 })
   }),
   http.post('http://localhost:3003/api/v1/user-reports', () => {
     return HttpResponse.json(

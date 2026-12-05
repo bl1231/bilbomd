@@ -72,6 +72,12 @@ describe('recording', () => {
     expect(js_errors[0]?.message).toBe('error 5')
   })
 
+  it('says so when an error has no message', () => {
+    recordPageError('')
+
+    expect(collectDiagnostics().js_errors[0]?.message).toBe('(no message)')
+  })
+
   it('ignores a request that started before the user changed', () => {
     const startedIn = diagnosticsSession()
     clearDiagnostics()

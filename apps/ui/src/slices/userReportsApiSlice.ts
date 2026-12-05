@@ -3,6 +3,7 @@ import type {
   UserReportCreate,
   UserReportDTO,
   UserReportKind,
+  UserReportPage,
   UserReportStatus,
   UserReportSubmitted,
   UserReportUpdate
@@ -11,6 +12,9 @@ import type {
 interface UserReportFilter {
   kind?: UserReportKind
   status?: UserReportStatus
+  /** Counts from 1 */
+  page?: number
+  pageSize?: number
 }
 
 export const userReportsApiSlice = apiSlice.injectEndpoints({
@@ -23,14 +27,22 @@ export const userReportsApiSlice = apiSlice.injectEndpoints({
       }),
       invalidatesTags: [{ type: 'UserReport', id: 'LIST' }]
     }),
-    getUserReports: builder.query<UserReportDTO[], UserReportFilter>({
-      query: ({ kind, status }) => ({
+    getUserReports: builder.query<UserReportPage, UserReportFilter>({
+      query: ({ kind, status, page, pageSize }) => ({
         url: '/user-reports',
-        params: { ...(kind && { kind }), ...(status && { status }) }
+        params: {
+          ...(kind && { kind }),
+          ...(status && { status }),
+          ...(page && { page }),
+          ...(pageSize && { pageSize })
+        }
       }),
       providesTags: (result) => [
         { type: 'UserReport', id: 'LIST' },
-        ...(result ?? []).map(({ id }) => ({ type: 'UserReport' as const, id }))
+        ...(result?.reports ?? []).map(({ id }) => ({
+          type: 'UserReport' as const,
+          id
+        }))
       ]
     }),
     updateUserReport: builder.mutation<

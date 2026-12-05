@@ -1,7 +1,6 @@
 import { apiSlice } from 'app/api/apiSlice'
 import { logOut, setCredentials } from 'slices/authSlice'
 import { logger } from 'utils/logger'
-import { clearDiagnostics } from 'utils/diagnostics'
 
 interface LoginCredentials {
   email?: string
@@ -40,8 +39,6 @@ export const authApiSlice = apiSlice.injectEndpoints({
       async onQueryStarted(_arg, { dispatch, queryFulfilled }) {
         try {
           await queryFulfilled
-          // One user's failed requests must not land in the next one's bug report
-          clearDiagnostics()
           dispatch(logOut())
           // Dave Gray suggests this timeout to give components time to unmount before resetting state
           setTimeout(() => {

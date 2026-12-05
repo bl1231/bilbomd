@@ -57,7 +57,8 @@ export const recordPageError = (
 ) => {
   keepRecent(pageErrors, {
     at: new Date().toISOString(),
-    message: message.slice(0, LIMIT.message),
+    // `Promise.reject(new Error())` has no message; say so rather than send ''
+    message: (message || '(no message)').slice(0, LIMIT.message),
     source: source?.slice(0, LIMIT.url) ?? null,
     stack: stack?.slice(0, LIMIT.stack) ?? null
   })

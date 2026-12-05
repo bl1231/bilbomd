@@ -82,6 +82,17 @@ export interface UserReportDTO {
   updatedAt: string
 }
 
+export const USER_REPORT_PAGE_SIZE = 25
+export const USER_REPORT_MAX_PAGE_SIZE = 100
+
+/** One page of reports, newest first. `page` counts from 1. */
+export interface UserReportPage {
+  reports: UserReportDTO[]
+  total: number
+  page: number
+  pageSize: number
+}
+
 export interface UserReportSubmitted {
   message: string
 }
