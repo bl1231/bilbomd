@@ -10,6 +10,9 @@ import { StyledEngineProvider } from '@mui/system'
 import { ErrorBoundary } from 'react-error-boundary'
 import { SnackbarProvider } from 'notistack'
 import ErrorFallback from './components/ErrorFallback'
+import { installErrorCapture, recordPageError } from './utils/diagnostics'
+
+installErrorCapture()
 
 const router = createBrowserRouter([
   {
@@ -33,6 +36,13 @@ if (rootElement) {
             >
               <ErrorBoundary
                 FallbackComponent={ErrorFallback}
+                onError={(error, info) =>
+                  recordPageError(
+                    error instanceof Error ? error.message : String(error),
+                    info.componentStack?.trim().split('\n')[0],
+                    error instanceof Error ? error.stack : undefined
+                  )
+                }
                 onReset={() => {}}
               >
                 <RouterProvider router={router} />

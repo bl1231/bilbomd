@@ -708,5 +708,15 @@ export const handlers = [
         gpu_hours_used: 1200
       })
     }
-  )
+  ),
+  // Bug reports and suggestions
+  http.get('http://localhost:3003/api/v1/user-reports', () => {
+    return HttpResponse.json([])
+  }),
+  http.post('http://localhost:3003/api/v1/user-reports', () => {
+    return HttpResponse.json(
+      { message: 'Thanks! The BilboMD team has your report.' },
+      { status: 201 }
+    )
+  })
 ]

@@ -4,6 +4,7 @@ import { apiSlice } from '../apiSlice'
 import { setCredentials } from '../../../slices/authSlice'
 import { server } from '../../../test/server'
 import { http, HttpResponse } from 'msw'
+import { clearDiagnostics, collectDiagnostics } from 'utils/diagnostics'
 
 describe('apiSlice', () => {
   describe('configuration', () => {
@@ -192,6 +193,37 @@ describe('apiSlice', () => {
     it('should include credentials in requests', () => {
       // The baseQuery is configured with credentials: 'include'
       expect(apiSlice).toBeDefined()
+    })
+  })
+
+  describe('failed request diagnostics', () => {
+    const storeRef = setupApiStore()
+
+    it('remembers a failed request for a bug report, without its query', async () => {
+      clearDiagnostics()
+      server.use(
+        http.post('http://localhost:3003/api/v1/broken', () =>
+          HttpResponse.json({ message: 'nope' }, { status: 500 })
+        )
+      )
+      const testEndpoint = apiSlice.injectEndpoints({
+        endpoints: (builder) => ({
+          broken: builder.mutation<void, void>({
+            query: () => ({ url: '/broken?q=private', method: 'POST' })
+          })
+        }),
+        overrideExisting: true
+      })
+
+      await storeRef.store.dispatch(testEndpoint.endpoints.broken.initiate())
+
+      expect(collectDiagnostics().failed_requests).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          path: '/api/v1/broken',
+          status: 500
+        })
+      ])
     })
   })
 })
