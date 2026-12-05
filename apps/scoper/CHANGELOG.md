@@ -1,5 +1,13 @@
 # @bilbomd/scoper
 
+## 1.10.33
+
+### Patch Changes
+
+- Updated dependencies [71d44ac]
+  - @bilbomd/mongodb-schema@2.17.0
+  - @bilbomd/bilbomd-types@1.23.0
+
 ## 1.10.32
 
 ### Patch Changes

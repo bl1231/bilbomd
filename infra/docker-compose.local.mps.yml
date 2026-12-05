@@ -27,7 +27,7 @@ services:
   # The MPS control daemon. nvidia-cuda-mps-control comes from the NVIDIA container toolkit, so
   # any image with a shell works; the worker image is used because it is already pulled.
   mps:
-    image: ghcr.io/bl1231/bilbomd-worker:2.29.10
+    image: ghcr.io/bl1231/bilbomd-worker:2.29.11
     pull_policy: missing
     entrypoint: ['nvidia-cuda-mps-control', '-f']
     security_opt:
