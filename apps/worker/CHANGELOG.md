@@ -1,5 +1,14 @@
 # @bilbomd/worker
 
+## 2.29.11
+
+### Patch Changes
+
+- Updated dependencies [71d44ac]
+  - @bilbomd/mongodb-schema@2.17.0
+  - @bilbomd/bilbomd-types@1.23.0
+  - @bilbomd/md-utils@2.0.3
+
 ## 2.29.10
 
 ### Patch Changes

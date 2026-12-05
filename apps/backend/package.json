@@ -1,6 +1,6 @@
 {
   "name": "@bilbomd/backend",
-  "version": "3.2.4",
+  "version": "3.3.0",
   "description": "Backend server for BilboMD webapp",
   "main": "dist/server.js",
   "files": [

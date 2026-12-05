@@ -1,5 +1,17 @@
 # @bilbomd/ui
 
+## 2.50.0
+
+### Minor Changes
+
+- 71d44ac: Add "Report a bug" and "Suggest an idea" buttons to the header, next to the account menu. Bug reports include browser details and this visit's failed requests and page errors, and the dialog shows exactly what will be sent first. Reports are saved in a new `userreports` collection and emailed to staff (`BILBOMD_STAFF_EMAILS`, or every active Admin when that is unset), with replies going to the user. Admins can page through, annotate, close, and reopen them in a new "User feedback" section of the Admin panel.
+
+### Patch Changes
+
+- Updated dependencies [71d44ac]
+  - @bilbomd/mongodb-schema@2.17.0
+  - @bilbomd/bilbomd-types@1.23.0
+
 ## 2.49.5
 
 ### Patch Changes
