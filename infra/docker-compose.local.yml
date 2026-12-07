@@ -123,7 +123,7 @@ services:
       start_period: 10s
 
   worker:
-    image: ghcr.io/bl1231/bilbomd-worker:2.29.11
+    image: ghcr.io/bl1231/bilbomd-worker:2.29.12
     pull_policy: always
     security_opt:
       - seccomp:./seccomp/bilbomd-seccomp.json
