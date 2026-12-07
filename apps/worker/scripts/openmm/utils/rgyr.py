@@ -6,6 +6,23 @@ from utils.logger import get_logger
 
 logger = get_logger("rgyr")
 
+# Rows of the pairwise-distance matrix computed at a time for Dmax. Bounds the
+# temporary to block x N x 3 float64 (~20 MB for 3,300 atoms) instead of the
+# full N x N x 3 (~265 MB), which every concurrent Rg run allocated per report.
+DMAX_BLOCK_ROWS = 256
+
+
+def rg_and_dmax(coords: np.ndarray, block_rows: int = DMAX_BLOCK_ROWS) -> tuple[float, float]:
+    """Radius of gyration and maximum pairwise distance of an (N, 3) array."""
+    coords = np.asarray(coords, dtype=np.float64)
+    com = coords.mean(axis=0)
+    rg = float(np.sqrt(np.mean(np.sum((coords - com) ** 2, axis=1))))
+    max_sq = 0.0
+    for start in range(0, len(coords), block_rows):
+        diff = coords[start : start + block_rows, None, :] - coords[None, :, :]
+        max_sq = max(max_sq, float(np.max(np.sum(diff**2, axis=-1))))
+    return rg, float(np.sqrt(max_sq))
+
 
 class RgyrDmaxCapture:
     """
@@ -14,7 +31,7 @@ class RgyrDmaxCapture:
     """
 
     def __init__(self, atom_indices, reportInterval=500):
-        self.atom_indices = atom_indices
+        self.atom_indices = np.asarray(atom_indices, dtype=np.intp)
         self.reportInterval = reportInterval
         self.rows: list[tuple[int, float, float]] = []
 
@@ -22,14 +39,9 @@ class RgyrDmaxCapture:
         return (self.reportInterval, True, False, False, False)
 
     def report(self, simulation, state):
-        positions = state.getPositions()
-        coords = np.array(
-            [positions[i].value_in_unit(angstroms) for i in self.atom_indices]
-        )
-        com = coords.mean(axis=0)
-        rg = float(np.sqrt(np.mean(np.sum((coords - com) ** 2, axis=1))))
-        diff = coords[:, None, :] - coords[None, :, :]
-        dmax = float(np.max(np.sqrt(np.sum(diff ** 2, axis=-1))))
+        positions = state.getPositions(asNumpy=True).value_in_unit(angstroms)
+        coords = np.asarray(positions)[self.atom_indices]
+        rg, dmax = rg_and_dmax(coords)
         self.rows.append((simulation.currentStep, rg, dmax))
 
     def write_csv(self, filepath: str) -> None:

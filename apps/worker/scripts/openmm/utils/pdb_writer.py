@@ -1,5 +1,8 @@
 import os
+
+import numpy as np
 from openmm.app import PDBFile
+from openmm.unit import Quantity, angstroms
 
 
 class PositionCapture:
@@ -7,17 +10,32 @@ class PositionCapture:
     Captures (step, positions) in memory during MD for post-simulation PDB writing.
     Use instead of PDBFrameWriter to avoid GPU stalls from inline text-format writes
     blocking the trajectory at each report interval.
+
+    Each frame is stored as an (N, 3) float32 array in Angstroms: 12 bytes per
+    atom. A list of OpenMM Vec3 objects costs ~170 bytes per atom, which for a
+    ~53k-atom system over 600 frames came to ~5 GB per Rg run, and six concurrent
+    runs got the worker OOM-killed. float32 loses nothing a PDB keeps (3 decimals
+    in Angstroms), and the DCD trajectory is float32 as well.
     """
 
     def __init__(self, interval: int):
         self._interval = interval
-        self.frames: list[tuple[int, object]] = []
+        self.frames: list[tuple[int, np.ndarray]] = []
 
     def describeNextReport(self, simulation):
         return (self._interval, True, False, False, False)
 
     def report(self, simulation, state):
-        self.frames.append((simulation.currentStep, state.getPositions()))
+        positions = state.getPositions(asNumpy=True).value_in_unit(angstroms)
+        self.frames.append((simulation.currentStep, np.asarray(positions, dtype=np.float32)))
+
+    def write_frames(self, topology, directory: str, base_name: str) -> int:
+        """Write each captured frame to <directory>/<base_name>_<step>.pdb; return the count."""
+        for step, positions in self.frames:
+            out_path = os.path.join(directory, f"{base_name}_{int(step):09d}.pdb")
+            with open(out_path, "w", encoding="utf-8") as fh:
+                PDBFile.writeFile(topology, Quantity(positions, angstroms), fh, keepIds=True)
+        return len(self.frames)
 
 
 class PDBFrameWriter:

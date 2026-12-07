@@ -202,7 +202,11 @@ services:
       resources:
         limits:
           cpus: '18'
-          memory: '32g'
+          # Stopgap: was 32g. PositionCapture holds every MD frame as Python
+          # Vec3 lists (~5 GB per Rg run for a ~53k-atom system), and 6
+          # concurrent Rg runs got OOM-killed at 32g. Drop back once frames
+          # are captured as float32 numpy arrays.
+          memory: '64g'
         reservations:
           devices:
             # Prod workers get GPU 1 to themselves. `count: 1` always hands out

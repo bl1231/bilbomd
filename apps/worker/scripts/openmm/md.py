@@ -171,11 +171,7 @@ def run_md_for_rg(rg, config_path, gpu_id=None):
     simulation.step(nsteps)
 
     logger.info(f"[GPU {gpu_id}] Writing {len(capture.frames)} PDB frames to {rg_md_dir}...")
-    for step, positions in capture.frames:
-        fname = f"{base_name}_{int(step):09d}.pdb"
-        out_path = os.path.join(rg_md_dir, fname)
-        with open(out_path, "w", encoding="utf-8") as fh:
-            PDBFile.writeFile(simulation.topology, positions, fh, keepIds=True)
+    capture.write_frames(simulation.topology, rg_md_dir, base_name)
     logger.info(f"[GPU {gpu_id}] PDB frames written.")
 
     rgyr_capture.write_csv(rgyr_file_path)
