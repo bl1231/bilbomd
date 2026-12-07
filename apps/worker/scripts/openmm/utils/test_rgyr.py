@@ -37,13 +37,25 @@ def test_rg_and_dmax_matches_brute_force(n_atoms, block_rows):
 
 
 def test_dmax_pair_in_last_partial_block():
+    # Blocks of 4 over 10 rows: [0-3], [4-7], [8-9]. Both endpoints are in the
+    # last, partial block, so earlier blocks only see 40 (origin to row 9).
     coords = np.zeros((10, 3))
-    coords[0] = [-30.0, 0.0, 0.0]
-    coords[9] = [40.0, 0.0, 0.0]  # row 9 sits alone in the last block of 4
+    coords[8] = [-30.0, 0.0, 0.0]
+    coords[9] = [40.0, 0.0, 0.0]
 
     _, dmax = rg_and_dmax(coords, block_rows=4)
 
     assert dmax == pytest.approx(70.0)
+
+
+@pytest.mark.parametrize("nan_row", [0, 9])
+def test_nan_coordinates_give_nan_dmax_not_zero(nan_row):
+    coords = np.random.default_rng(2).uniform(-50.0, 50.0, size=(10, 3))
+    coords[nan_row, 1] = np.nan
+
+    _, dmax = rg_and_dmax(coords, block_rows=4)
+
+    assert np.isnan(dmax)
 
 
 def test_capture_uses_only_restraint_atoms_in_angstroms():

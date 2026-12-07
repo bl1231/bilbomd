@@ -17,10 +17,12 @@ def rg_and_dmax(coords: np.ndarray, block_rows: int = DMAX_BLOCK_ROWS) -> tuple[
     coords = np.asarray(coords, dtype=np.float64)
     com = coords.mean(axis=0)
     rg = float(np.sqrt(np.mean(np.sum((coords - com) ** 2, axis=1))))
-    max_sq = 0.0
+    # np.maximum, not max(): Python's max() drops a NaN in its second argument,
+    # which would report NaN coordinates as a Dmax of 0 instead of NaN.
+    max_sq = np.float64(0.0)
     for start in range(0, len(coords), block_rows):
         diff = coords[start : start + block_rows, None, :] - coords[None, :, :]
-        max_sq = max(max_sq, float(np.max(np.sum(diff**2, axis=-1))))
+        max_sq = np.maximum(max_sq, np.max(np.sum(diff**2, axis=-1)))
     return rg, float(np.sqrt(max_sq))
 
 
