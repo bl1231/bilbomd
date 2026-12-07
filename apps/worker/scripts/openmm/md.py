@@ -162,21 +162,21 @@ def run_md_for_rg(rg, config_path, gpu_id=None):
     rgyr_capture = RgyrDmaxCapture(atom_indices, reportInterval=report_interval)
     simulation.reporters.append(rgyr_capture)
 
-    # Capture positions in memory; write PDB files after simulation completes to
-    # avoid GPU stalls from inline text-format writes blocking the trajectory.
+    # Spool positions as binary to the job directory (not the in-memory /tmp);
+    # write PDB files after simulation completes to avoid GPU stalls from inline
+    # text-format writes blocking the trajectory.
     base_name = os.path.splitext(output_pdb_file_name)[0]
-    capture = PositionCapture(pdb_report_interval)
+    capture = PositionCapture(pdb_report_interval, os.path.join(rg_md_dir, ".frames.f32"))
     simulation.reporters.append(capture)
 
-    simulation.step(nsteps)
+    try:
+        simulation.step(nsteps)
 
-    logger.info(f"[GPU {gpu_id}] Writing {len(capture.frames)} PDB frames to {rg_md_dir}...")
-    for step, positions in capture.frames:
-        fname = f"{base_name}_{int(step):09d}.pdb"
-        out_path = os.path.join(rg_md_dir, fname)
-        with open(out_path, "w", encoding="utf-8") as fh:
-            PDBFile.writeFile(simulation.topology, positions, fh, keepIds=True)
-    logger.info(f"[GPU {gpu_id}] PDB frames written.")
+        logger.info(f"[GPU {gpu_id}] Writing {len(capture.steps)} PDB frames to {rg_md_dir}...")
+        capture.write_frames(simulation.topology, rg_md_dir, base_name)
+        logger.info(f"[GPU {gpu_id}] PDB frames written.")
+    finally:
+        capture.discard()
 
     rgyr_capture.write_csv(rgyr_file_path)
 
