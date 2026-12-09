@@ -64,6 +64,20 @@ spec:
         - name: gpu
           exactly: { deviceClassName: nvidia-b300 }
 ---
+# RTX PRO 6000 Blackwell Server Edition (k8s-0013/0014, 2 GPUs each), added
+# to the cluster on 2026-11-13, after the study started.
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: gpu-probe-rtx6000
+  labels: { app.kubernetes.io/part-of: bilbomd-gpu-probe }
+spec:
+  spec:
+    devices:
+      requests:
+        - name: gpu
+          exactly: { deviceClassName: nvidia-rtx6000 }
+---
 apiVersion: batch/v1
 kind: CronJob
 metadata:

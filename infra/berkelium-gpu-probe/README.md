@@ -8,9 +8,10 @@ free GPUs directly. Instead we ask the scheduler.
 Every 15 minutes the `gpu-probe` CronJob (in `bilbomd`, running as the
 dispatcher's `bilbomd` service account):
 
-1. Creates one Job per GPU type (A40, A100, H100, H200, B300). Each claims a
-   single GPU through a `gpu-probe-<class>` ResourceClaimTemplate and runs
-   `nvidia-smi`.
+1. Creates one Job per GPU type (A40, A100, H100, H200, B300, RTX PRO 6000).
+   Each claims a single GPU through a `gpu-probe-<class>`
+   ResourceClaimTemplate and runs `nvidia-smi`. RTX PRO 6000 (k8s-0013/0014)
+   joined the cluster on 2026-11-13 and has been probed since 2026-12-09.
 2. Waits up to 180 s for the pod to be scheduled, then up to 180 s more for it
    to finish. It records the node, the time to schedule and the GPU that
    `nvidia-smi` reported, or the scheduler's reason if it stayed Pending.
