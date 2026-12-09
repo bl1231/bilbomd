@@ -79,7 +79,12 @@ RUN conda install --yes -p /opt/envs/base -c conda-forge pandas dask && \
     conda clean -afy
 RUN pip install lmfit
 WORKDIR /tmp
-RUN wget https://bl1231.als.lbl.gov/pickup/pepsisans/Pepsi-SANS-Linux.zip -O Pepsi-SANS-Linux.zip && \
+# Pinned by sha256: a moved or replaced zip fails the build instead of
+# silently shipping a different binary.
+ARG PEPSISANS_URL=https://bl1231.als.lbl.gov/pickup/pepsisans/Pepsi-SANS-Linux.zip
+ARG PEPSISANS_SHA256=171262827528a1ae42706ead615f4ad416442752443bc968d2df51d452dd0f59
+RUN wget "${PEPSISANS_URL}" -O Pepsi-SANS-Linux.zip && \
+    echo "${PEPSISANS_SHA256}  Pepsi-SANS-Linux.zip" | sha256sum -c - && \
     unzip Pepsi-SANS-Linux.zip && \
     mv Pepsi-SANS /usr/local/bin && \
     rm Pepsi-SANS-Linux.zip && \
