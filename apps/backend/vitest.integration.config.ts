@@ -34,8 +34,6 @@ export default defineConfig({
       FOXS_EXEC: '/app/foxs/bin/foxs',
       MULTIFOXS: '/app/foxs/bin/multi_foxs',
       MULTIFOXS_EXEC: '/app/foxs/bin/multi_foxs',
-      CRYSOL_EXEC: '/app/atsas/bin/crysol',
-      DAT2SAXS_EXEC: '/app/atsas/bin/dat2saxs',
       PREPARE_CHARMM_SLURM_SCRIPT: '/app/scripts/prepare-charmm-slurm.sh',
       PREPARE_OMM_SLURM_SCRIPT: '/app/scripts/prepare-omm-slurm.sh',
       CP2CFS_SCRIPT: '/app/scripts/cp2cfs.sh',
