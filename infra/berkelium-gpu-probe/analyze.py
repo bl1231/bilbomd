@@ -30,7 +30,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-CLASSES = ["a40", "a100", "h100", "h200", "b300"]
+CLASSES = ["a40", "a100", "h100", "h200", "b300", "rtx6000"]
+# Text in the API's gpuModel that marks each class, where it isn't the class
+# name itself (e.g. "NVIDIA RTX PRO 6000 Blackwell Server Edition").
+MODEL_MARKERS = {"rtx6000": "rtx pro 6000"}
+# Column width for class names
+CLS_W = max(len(c) for c in CLASSES)
 WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 # A probe scheduled this fast found a GPU free; slower ones waited for one.
 IMMEDIATE_SECONDS = 15
@@ -55,7 +60,7 @@ def gpu_class(model: str) -> str | None:
     """Map a GPU model name (e.g. "NVIDIA H100 80GB HBM3") to a class."""
     lower = model.lower()
     for cls in CLASSES:
-        if cls in lower:
+        if MODEL_MARKERS.get(cls, cls) in lower:
             return cls
     return None
 
@@ -265,7 +270,7 @@ def report(
         )
     out.append("")
     out.append(
-        f"{'GPU':5} {'samples':>7} {'avail':>7} {'immed':>7}  "
+        f"{'GPU':{CLS_W}} {'samples':>7} {'avail':>7} {'immed':>7}  "
         f"{'time to schedule':24} longest outage"
     )
     for s in summaries.values():
@@ -277,7 +282,7 @@ def report(
                 f"{o.start.astimezone(tz):%a %m-%d %H:%M}"
             )
         out.append(
-            f"{s.cls:5} {s.valid:7d} {pct(s.scheduled, s.valid):>7} "
+            f"{s.cls:{CLS_W}} {s.valid:7d} {pct(s.scheduled, s.valid):>7} "
             f"{pct(s.immediate, s.valid):>7}  {fmt_seconds(s.seconds):24} {outage}"
         )
         if s.errors:
@@ -287,29 +292,29 @@ def report(
 
     out.append("")
     out.append(f"Availability by hour of day ({tz.key}):")
-    out.append("hour  " + " ".join(f"{s.cls:>6}" for s in summaries.values()))
+    out.append("hour  " + " ".join(f"{s.cls:>{CLS_W}}" for s in summaries.values()))
     for hour in range(24):
         cells = [bool_pct(s.by_hour.get(hour, [])) for s in summaries.values()]
-        out.append(f"{hour:02d}    " + " ".join(f"{c:>6}" for c in cells))
+        out.append(f"{hour:02d}    " + " ".join(f"{c:>{CLS_W}}" for c in cells))
 
     out.append("")
     out.append("Availability by weekday:")
-    out.append("day   " + " ".join(f"{s.cls:>6}" for s in summaries.values()))
+    out.append("day   " + " ".join(f"{s.cls:>{CLS_W}}" for s in summaries.values()))
     for day, name in enumerate(WEEKDAYS):
         cells = [bool_pct(s.by_weekday.get(day, [])) for s in summaries.values()]
-        out.append(f"{name}   " + " ".join(f"{c:>6}" for c in cells))
+        out.append(f"{name}   " + " ".join(f"{c:>{CLS_W}}" for c in cells))
 
     out.append("")
     out.append("Nodes that ran successful probes:")
     for s in summaries.values():
         nodes = ", ".join(f"{n} ×{c}" for n, c in s.nodes.most_common()) or "-"
-        out.append(f"  {s.cls:5} {nodes}")
+        out.append(f"  {s.cls:{CLS_W}} {nodes}")
 
     out.append("")
     out.append("Most common reasons a probe stayed Pending:")
     for s in summaries.values():
         for reason, count in s.reasons.most_common(2):
-            out.append(f"  {s.cls:5} ×{count}: {reason}")
+            out.append(f"  {s.cls:{CLS_W}} ×{count}: {reason}")
 
     out.extend(status_section(records, snapshots))
     return "\n".join(out)
@@ -324,7 +329,7 @@ def status_section(records: list[dict], snapshots: dict[datetime, dict]) -> list
     )
     slack = timedelta(minutes=5)
     out.append(
-        f"  {'GPU':5} {'GPUs':>4} {'mean free':>9} {'free>0':>7}   "
+        f"  {'GPU':{CLS_W}} {'GPUs':>4} {'mean free':>9} {'free>0':>7}   "
         "probe vs API in the same round"
     )
     for cls in CLASSES:
@@ -344,7 +349,7 @@ def status_section(records: list[dict], snapshots: dict[datetime, dict]) -> list
             else:
                 api_full_probe_ran += 1
         if not listed:
-            out.append(f"  {cls:5} not reported")
+            out.append(f"  {cls:{CLS_W}} not reported")
             continue
         compared = agree + api_free_probe_waited + api_full_probe_ran
         free = sum(1 for p in listed if p["free"] > 0)
@@ -358,7 +363,7 @@ def status_section(records: list[dict], snapshots: dict[datetime, dict]) -> list
             else "-"
         )
         out.append(
-            f"  {cls:5} {total:4d} {mean_free:9.1f} {pct(free, len(listed)):>7}   "
+            f"  {cls:{CLS_W}} {total:4d} {mean_free:9.1f} {pct(free, len(listed)):>7}   "
             f"{comparison}"
         )
     return out

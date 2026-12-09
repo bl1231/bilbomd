@@ -10,7 +10,7 @@
 # $DATA_DIR/status/<round>.json.gz.
 set -uo pipefail
 
-GPU_CLASSES=${GPU_CLASSES:-"a40 a100 h100 h200 b300"}
+GPU_CLASSES=${GPU_CLASSES:-"a40 a100 h100 h200 b300 rtx6000"}
 PROBE_WAIT_SECONDS=${PROBE_WAIT_SECONDS:-180}
 # How long a scheduled probe may take to pull its image and run nvidia-smi
 RUN_WAIT_SECONDS=${RUN_WAIT_SECONDS:-180}
