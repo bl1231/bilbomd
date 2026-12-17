@@ -63,9 +63,17 @@ describe('cifToPdbStep', () => {
   it('marks the step Running then Success and points the job at the PDB', async () => {
     runCifToPdb.mockResolvedValue('model.pdb')
     const ctx = makeCtx('model.cif')
+    ctx.job.openmm_parameters = {
+      ligands: [{ resname: 'GDP', sdf_file: 'GDP.sdf', source: 'rcsb' }]
+    }
 
     await step.run(ctx)
 
+    expect(runCifToPdb).toHaveBeenCalledWith({
+      uuid: 'u1',
+      pdb_file: 'model.cif',
+      ligand_resnames: ['GDP']
+    })
     expect(ctx.job.pdb_file).toBe('model.pdb')
     expect(updateStepStatus.mock.calls.map((c) => [c[1], c[2]])).toEqual([
       [

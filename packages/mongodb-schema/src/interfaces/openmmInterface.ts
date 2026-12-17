@@ -1,4 +1,12 @@
+interface IOpenMMLigand {
+  resname: string
+  sdf_file: string
+  source: 'user' | 'rcsb'
+}
+
 interface IOpenMMParameters {
+  /** Omitted for legacy jobs. Even an empty list disables worker lookups. */
+  ligands?: IOpenMMLigand[]
   minimize?: {
     max_iterations?: number
   }
@@ -20,4 +28,4 @@ interface IOpenMMParameters {
   }
 }
 
-export { IOpenMMParameters }
+export { IOpenMMLigand, IOpenMMParameters }

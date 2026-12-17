@@ -8,6 +8,7 @@ import {
   IBilboMDOpenFoldJob,
   IBilboMDSANSJob,
   IBilboMDSteps,
+  IOpenMMLigand,
   IStepStatus
 } from '@bilbomd/mongodb-schema'
 import {
@@ -149,6 +150,13 @@ const buildOpenMMConfigForJob = async (
     input: {
       dir: workDir,
       pdb_file: pdbFile,
+      ...(omm_params.ligands !== undefined && {
+        ligands: omm_params.ligands.map(({ resname, sdf_file, source }) => ({
+          resname,
+          sdf_file,
+          source
+        }))
+      }),
       forcefield,
       has_carbohydrates: hasCarbohydrates,
       has_charmm36_residues: hasCharmm36Residues
@@ -277,6 +285,7 @@ interface OpenMMConfig {
   input: {
     dir: string
     pdb_file: string
+    ligands?: IOpenMMLigand[]
     forcefield: string[]
     has_carbohydrates?: boolean
     has_charmm36_residues?: boolean
@@ -549,7 +558,11 @@ const runOmmMD = async (
         if (line.includes(MD_UNSTABLE_MARKER)) {
           unstableRgs.add(rg)
         }
-        if (line.startsWith('ERROR: Cannot prepare cofactor ')) {
+        if (
+          /^ERROR: (Cannot prepare cofactor |Ligand preparation failed: )/.test(
+            line
+          )
+        ) {
           cofactorError = line.slice('ERROR: '.length).trim()
         }
         logger.error(`[md rg=${rg} GPU=${assignedGpu}][stderr] ${line}`)

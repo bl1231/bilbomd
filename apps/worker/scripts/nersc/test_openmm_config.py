@@ -99,6 +99,16 @@ def test_plain_protein_uses_amber19(tmp_path):
     assert cfg["input"]["forcefield"] == ["amber19-all.xml", "implicit/gbn2.xml"]
     assert cfg["input"]["has_carbohydrates"] is False
     assert cfg["input"]["has_charmm36_residues"] is False
+    assert "ligands" not in cfg["input"]
+
+
+@pytest.mark.parametrize("ligands", [[], [
+    {"resname": "GDP", "sdf_file": "GDP.sdf", "source": "rcsb"},
+    {"resname": "LIG", "sdf_file": "custom.sdf", "source": "user"},
+]])
+def test_resolved_ligands_select_offline_preparation(tmp_path, ligands):
+    cfg = _config(tmp_path, {"openmm_parameters": {"ligands": ligands}})
+    assert cfg["input"]["ligands"] == ligands
 
 
 def test_glycoprotein_uses_glycam(tmp_path):

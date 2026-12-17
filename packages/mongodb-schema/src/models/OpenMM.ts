@@ -2,6 +2,18 @@ import { Schema } from 'mongoose'
 import { IOpenMMParameters } from '../interfaces/openmmInterface'
 
 const openmmParametersSchema = new Schema<IOpenMMParameters>({
+  // Mongoose otherwise defaults an absent array to [], opting legacy jobs in.
+  ligands: {
+    type: [
+      {
+        _id: false,
+        resname: { type: String, required: true },
+        sdf_file: { type: String, required: true },
+        source: { type: String, enum: ['user', 'rcsb'], required: true }
+      }
+    ],
+    default: undefined
+  },
   minimize: {
     max_iterations: { type: Number, min: 100, max: 10000, default: 1000 }
   },

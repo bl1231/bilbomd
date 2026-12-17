@@ -97,6 +97,19 @@ describe('prepareNerscInputs', () => {
     expect(runCifToPdb).toHaveBeenCalledOnce()
   })
 
+  it('checks for covalent links before converting an mmCIF for NERSC', async () => {
+    const { job } = makeJob({ pdb_file: 'model.cif' })
+    job.openmm_parameters = {
+      ligands: [{ resname: 'GDP', sdf_file: 'bound.sdf', source: 'user' }]
+    }
+    await prepareNerscInputs(job)
+    expect(runCifToPdb).toHaveBeenCalledWith({
+      uuid: UUID,
+      pdb_file: 'model.cif',
+      ligand_resnames: ['GDP']
+    })
+  })
+
   it.each([
     ['a PDB upload', { pdb_file: 'model.pdb' }],
     ['a job without a pdb_file (CRD, AlphaFold)', {}]

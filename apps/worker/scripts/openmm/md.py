@@ -18,7 +18,7 @@ from openmm.unit import angstroms
 from utils.fixed_bodies import apply_fixed_body_constraints
 from utils.logger import get_logger
 from utils.md_errors import is_nan_error, unstable_message
-from utils.model_prep import register_ligand_templates_for_topology
+from utils.model_prep import prepare_restart_ligands
 from utils.pdb_writer import PositionCapture
 from utils.rg_atoms import select_rg_atom_indices
 from utils.rgyr import RadiusOfGyrationCVForce, RgyrDmaxCapture
@@ -59,7 +59,7 @@ def run_md_for_rg(rg, config_path, gpu_id=None):
 
     forcefield = ForceField(*config["input"]["forcefield"])
     modeller = Modeller(pdb.topology, pdb.positions)
-    register_ligand_templates_for_topology(modeller.topology, forcefield, config["input"]["dir"])
+    prepare_restart_ligands(modeller, forcefield, config["input"])
 
     fixed_bodies_config = config["constraints"]["fixed_bodies"]
     rigid_bodies_configs = config["constraints"]["rigid_bodies"]

@@ -118,9 +118,12 @@ def test_update_status_keeps_the_start_time_on_error(filename, tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
-def test_openmm_includes_cofactor_failure_in_step_status(tmp_path):
+@pytest.mark.parametrize("detail", [
+    "Cannot prepare cofactor FAD: GAFF2 parameterization failed",
+    "Ligand preparation failed: Cannot map GDP to A:274",
+])
+def test_openmm_includes_cofactor_failure_in_step_status(tmp_path, detail):
     module = _load("gen-openmm-slurm-file.py")
-    detail = "Cannot prepare cofactor FAD: GAFF2 parameterization failed"
     (tmp_path / "slurm-123.err").write_text(f"WARNING: unrelated\nERROR: {detail}\nTraceback...\n")
     lines = _run_updates(module, tmp_path, [
         f'WORKDIR="{tmp_path}"',

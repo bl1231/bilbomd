@@ -80,7 +80,7 @@ class TestCofactorPreparation:
         download = Mock()
         monkeypatch.setattr(model_prep.urllib.request, "urlretrieve", download)
 
-        assert model_prep.register_ligand_templates_for_topology(top, forcefield, str(tmp_path)) == (set(), {})
+        assert model_prep.register_ligand_templates_for_topology(top, forcefield, str(tmp_path)) == {}
         download.assert_not_called()
         model_prep._remove_unknown_residues(modeller, forcefield)
         assert [res.name for res in modeller.topology.residues()] == ["ALA"]

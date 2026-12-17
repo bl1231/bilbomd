@@ -1,5 +1,27 @@
 # bilbomd-worker
 
+## OpenMM ligand inputs
+
+For new jobs, the local worker and the NERSC generator copy `openmm_parameters.ligands` into `openmm_config.yaml` under `input`. Each entry describes all occurrences of one residue name. For example, a job directory could contain `model.pdb`, `GDP.sdf` and `custom.sdf`.
+
+```yaml
+input:
+  dir: .
+  pdb_file: model.pdb
+  forcefield: [amber19-all.xml, implicit/gbn2.xml]
+  ligands:
+    - resname: GDP
+      sdf_file: GDP.sdf
+      source: rcsb
+    - resname: LIG
+      sdf_file: custom.sdf
+      source: user
+```
+
+`source` records where the SDF came from. Both `user` and `rcsb` require an existing file in the job directory. The worker disables RCSB lookups, including PDBFixer lookups, whenever the list is present. An empty list requests offline preparation without organic ligands. Omit the key to retain legacy resolution for queued jobs.
+
+The worker matches each bound pose to the SDF by element and connectivity. It uses the coordinates in the structure to infer missing connectivity and keeps the heavy atoms in their input positions during preparation. A missing or mismatched ligand, failed parameterization or covalent link to another residue stops the job. When connection records are absent, a close contact within the sum of the two covalent radii plus 0.15 Å is treated as a possible covalent link.
+
 ## Docker images
 
 We build a custom `bilbomd-worker-base` image to include all the scientific software, libraries, and dependencies (like CUDA, OpenMM, IMP, and Conda environments) needed for molecular modeling and analysis. This base image is shared and reused, so we don’t have to reinstall these heavy dependencies every time we build the main worker image.

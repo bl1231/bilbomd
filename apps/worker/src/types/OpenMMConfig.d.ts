@@ -98,6 +98,8 @@ interface InputConfig {
   dir: string
   /** PDB filename (relative to dir or absolute) */
   pdb_file: string
+  /** Optional for jobs queued before local ligand preparation. */
+  ligands?: import('@bilbomd/mongodb-schema').IOpenMMLigand[]
   /** OpenMM ForceField XMLs in load order */
   forcefield: string[]
   /** True when carbohydrate residues were detected in the input PDB */

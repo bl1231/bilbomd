@@ -34,7 +34,13 @@ const prepareNerscInputs = async (job: IJob): Promise<void> => {
   // Anything that fails before Success marks the step Error, so it never
   // stays Running on a failed job
   try {
-    converted = await runCifToPdb({ uuid: job.uuid, pdb_file: pdbFile })
+    converted = await runCifToPdb({
+      uuid: job.uuid,
+      pdb_file: pdbFile,
+      ligand_resnames: job.openmm_parameters?.ligands?.map(
+        ({ resname }) => resname
+      )
+    })
     job.set('pdb_file', converted)
     await job.save()
     await setParamsPdbFile(job.uuid, converted)
