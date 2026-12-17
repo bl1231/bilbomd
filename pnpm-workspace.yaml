@@ -18,8 +18,8 @@ overrides:
   # parent uses glob >=14.0.6.
   'swagger-jsdoc>glob': '^14.0.6'
   'express-handlebars>glob': '^14.0.6'
-  'glob@>=13.0.5 <14.0.6': '^14.0.6'
   # minimatch <11.0.1 has a globparts amplification DoS (CVE-2026-118764) and 11.0.0-11.0.6
-  # a quadratic compile (CVE-2026-140008). eslint, typescript-eslint and nodemon still
-  # pin minimatch 10; drop this once they move to >=11.0.7.
+  # a quadratic compile (CVE-2026-140008). nodemon and the typescript-estree
+  # copy used by eslint-plugin-jest still require minimatch 10. Remove this
+  # once all consumers resolve to >=11.0.7 without the override.
   'minimatch@>=7.0.0 <11.0.7': '^11.0.7'
