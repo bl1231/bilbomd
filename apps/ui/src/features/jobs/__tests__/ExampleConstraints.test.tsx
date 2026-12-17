@@ -1,6 +1,5 @@
 import { render, screen } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import '@testing-library/jest-dom'
 import type { MDConstraintsDTO } from '@bilbomd/bilbomd-types'
 
 const mockUseQuery = vi.fn()

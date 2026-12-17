@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest'
 import { Form, Formik, useFormikContext } from 'formik'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import '@testing-library/jest-dom'
 import type { ConstraintMode, ConstraintsInput } from '@bilbomd/bilbomd-types'
 import { ConstraintsFileField, type JiffyLinks } from '../ConstraintsFileField'
 

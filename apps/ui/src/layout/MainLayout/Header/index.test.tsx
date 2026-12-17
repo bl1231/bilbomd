@@ -1,4 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react'
+import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { Provider } from 'react-redux'
 import { configureStore, Middleware } from '@reduxjs/toolkit'
@@ -191,7 +192,15 @@ describe('Header Component', () => {
 
     vi.mocked(useGetConfigsQuery).mockReturnValue(successState)
     const onMenuClick = vi.fn()
-    renderWithProvider(<Header onMenuClick={onMenuClick} />)
+    // Put jsdom's fixed 1024px viewport below the menu's md breakpoint.
+    const mobileTheme = createTheme({
+      breakpoints: { values: { ...createTheme().breakpoints.values, md: 1100 } }
+    })
+    renderWithProvider(
+      <ThemeProvider theme={mobileTheme}>
+        <Header onMenuClick={onMenuClick} />
+      </ThemeProvider>
+    )
     fireEvent.click(
       screen.getByRole('button', { name: /open navigation menu/i })
     )

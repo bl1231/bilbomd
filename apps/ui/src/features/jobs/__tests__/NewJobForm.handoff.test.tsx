@@ -1,6 +1,5 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { describe, it, expect, vi } from 'vitest'
-import '@testing-library/jest-dom'
 import { MemoryRouter, useLocation } from 'react-router'
 
 vi.mock('features/mwcheck/MwCheck', () => ({ default: () => null }))
