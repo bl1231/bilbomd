@@ -17,13 +17,15 @@ const Prefetch = () => {
   useEffect(() => {
     // Dispatch into the real app store so the logged-in token is attached;
     // these warm the cache the RTK Query hooks read later.
-    dispatch(
+    void dispatch(
       configApiSlice.util.prefetch('getConfigs', 'configData', { force: true })
     )
-    dispatch(jobsApiSlice.util.prefetch('getJobs', 'jobsList', { force: true }))
+    void dispatch(
+      jobsApiSlice.util.prefetch('getJobs', 'jobsList', { force: true })
+    )
     // The queue summary (getQueueState) is shown to every authenticated user
     // on the Jobs page, so prefetch it for everyone.
-    dispatch(
+    void dispatch(
       bullmqApiSlice.util.prefetch('getQueueState', 'queueList', {
         force: true
       })
@@ -31,7 +33,7 @@ const Prefetch = () => {
     // The user list is only viewable by Managers/Admins; skip it for plain
     // Users so we don't fetch data they'll never render.
     if (isManager || isAdmin) {
-      dispatch(
+      void dispatch(
         usersApiSlice.util.prefetch('getUsers', 'usersList', { force: true })
       )
     }

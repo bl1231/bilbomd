@@ -60,9 +60,10 @@ describe('/api/v1/external/jobs/:id/results', () => {
       .buffer(true)
 
     expect(res.status).toBe(200)
-    expect(res.headers['content-disposition']).toMatch(
-      /attachment; filename=".+\.tar\.gz"/
-    )
+    expect([
+      'attachment; filename="results.tar.gz"',
+      'attachment; filename=results.tar.gz'
+    ]).toContain(res.headers['content-disposition'])
     expect(res.headers['content-type']).toMatch(
       /(application\/gzip|application\/octet-stream)/
     )
