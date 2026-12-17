@@ -1,5 +1,16 @@
 # @bilbomd/worker
 
+## 2.29.13
+
+### Patch Changes
+
+- d63501f: Update the web interface and molecular viewer dependencies, including React, MUI and Molstar. Refresh the HTTP, email and queue dashboard libraries used by the services.
+- dca5c5c: Update Node.js to 26.15.1 in the backend, UI, worker and Scoper images.
+- 05e80d6: Update the MongoDB driver and job queue dependencies to include security fixes. The worker also receives a patched WebSocket client for Kubernetes.
+- 54dbcb5: Update the Redis client used by the backend, worker and Scoper to ioredis 6.2.0. Update the backend's ORCID login client to openid-client 6.9.1.
+- 4602173: Limit automatic retries to NERSC requests and avoid resubmitting jobs after a lost response. Remove the deprecated axios-retry dependency from the worker and UI.
+- 45889bc: Update the backend cleanup scheduler to cron 5 and the worker's result file matching to glob 15. The daily cleanup time remains 1:11 a.m. Pacific.
+
 ## 2.29.12
 
 ### Patch Changes

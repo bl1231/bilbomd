@@ -1,5 +1,13 @@
 # @bilbomd/ui
 
+## 2.50.1
+
+### Patch Changes
+
+- d63501f: Update the web interface and molecular viewer dependencies, including React, MUI and Molstar. Refresh the HTTP, email and queue dashboard libraries used by the services.
+- dca5c5c: Update Node.js to 26.15.1 in the backend, UI, worker and Scoper images.
+- 4602173: Limit automatic retries to NERSC requests and avoid resubmitting jobs after a lost response. Remove the deprecated axios-retry dependency from the worker and UI.
+
 ## 2.50.0
 
 ### Minor Changes
