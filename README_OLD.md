@@ -266,11 +266,10 @@ Logout and back in. [NVM Documentation](https://github.com/nvm-sh/nvm#table-of-c
 ### Then use `nvm` to install NodeJS
 
 ```bash
-nvm install --lts
-nvm use --lts
+# From the repository root, use the version pinned in .nvmrc
+nvm install
+nvm use
 ```
-
-You might need to logout and back in. You can also create a [`.nvmrc`](https://github.com/nvm-sh/nvm#nvmrc) file to define the version of NodeJS that you want to use in a particular directory.
 
 ## Versioning
 

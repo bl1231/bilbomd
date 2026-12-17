@@ -1,6 +1,11 @@
 # -----------------------------------------------------------------------------
 # Stage 1: deps (prefetch pnpm store for monorepo)
-FROM node:26.14.0-alpine AS deps
+FROM buildpack-deps:bookworm-scm AS node-base
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh
+
+FROM node-base AS deps
 WORKDIR /repo
 # Node 25+ images no longer ship corepack; install the pnpm version pinned in
 # package.json's packageManager instead.
@@ -20,7 +25,7 @@ RUN pnpm fetch
 
 # -----------------------------------------------------------------------------
 # Stage 2: build (install, build UI, then prune)
-FROM node:26.14.0-alpine AS build
+FROM node-base AS build
 WORKDIR /repo
 # Node 25+ images no longer ship corepack; install the pnpm version pinned in
 # package.json's packageManager instead.
