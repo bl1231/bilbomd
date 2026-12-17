@@ -31,7 +31,7 @@ supporting multiple job types and execution engines.
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 26.15.1 (pinned in `.nvmrc`)
 - pnpm 10+
 - Docker & Docker Compose
 - MongoDB (local or containerized)
@@ -43,6 +43,7 @@ supporting multiple job types and execution engines.
 # Clone and install dependencies
 git clone git@github.com:bl1231/bilbomd.git
 cd bilbomd
+nvm install
 pnpm install
 
 # Transpile the Typescript

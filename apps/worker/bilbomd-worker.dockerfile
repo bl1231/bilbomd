@@ -2,7 +2,12 @@ ARG BASE_IMAGE=ghcr.io/bl1231/bilbomd-worker-base:0.0.11
 ########################################
 # Stage 1: deps (prefetch pnpm store)
 ########################################
-FROM node:26.14.0-alpine AS deps
+FROM buildpack-deps:bookworm-scm AS node-base
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh
+
+FROM node-base AS deps
 WORKDIR /repo
 # Node 25+ images no longer ship corepack; install the pnpm version pinned in
 # package.json's packageManager instead.
@@ -25,7 +30,7 @@ RUN pnpm fetch
 ########################################
 # Stage 2: build (install, build schema + worker, then prune)
 ########################################
-FROM node:26.14.0-alpine AS build
+FROM node-base AS build
 WORKDIR /repo
 # Node 25+ images no longer ship corepack; install the pnpm version pinned in
 # package.json's packageManager instead.
@@ -58,11 +63,11 @@ RUN pnpm deploy --filter @bilbomd/worker --prod /out
 FROM ${BASE_IMAGE} AS runtime
 WORKDIR /app
 
-# Install Node.js (if your base image doesn't already have it)
-# Keep your original approach here so the base remains unchanged
-RUN curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
-    && apt-get update \
-    && apt-get install -y nodejs=26.14.0-1nodesource1 rsync \
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh
+RUN apt-get update \
+    && apt-get install -y rsync \
     && npm install -g npm@latest \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 

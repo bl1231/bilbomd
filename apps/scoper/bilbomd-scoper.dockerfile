@@ -6,9 +6,15 @@
 
 ARG BASE_IMAGE=ghcr.io/bl1231/bilbomd-scoper-base:0.0.5
 
+# Keep all stages on the workspace Node version even between base releases.
+FROM ${BASE_IMAGE} AS scoper-node
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh
+
 # -----------------------------------------------------------------------------
 # Build stage 5a - deps: prefetch pnpm store for scoped workspaces
-FROM ${BASE_IMAGE} AS deps
+FROM scoper-node AS deps
 WORKDIR /repo
 
 # Install the pnpm version pinned in package.json's packageManager (the base
@@ -31,7 +37,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store \
 
 # -----------------------------------------------------------------------------
 # Build stage 5b - build: install, build schema + scoper, and deploy to /out
-FROM ${BASE_IMAGE} AS build
+FROM scoper-node AS build
 WORKDIR /repo
 
 # Install the pnpm version pinned in package.json's packageManager (the base
@@ -67,7 +73,7 @@ RUN pnpm deploy --filter @bilbomd/scoper --prod /out
 
 # -----------------------------------------------------------------------------
 # Final stage: Use base directly (keeps all libraries)
-FROM ${BASE_IMAGE} AS bilbomd-scoper
+FROM scoper-node AS bilbomd-scoper
 ARG USER_ID=501
 ARG GROUP_ID=1000
 ARG FETCH_IONNET=1

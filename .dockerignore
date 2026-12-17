@@ -3,6 +3,8 @@
 
 # Root manifests needed by all services
 !.npmrc
+!.nvmrc
+!tools/install-node.sh
 !pnpm-workspace.yaml
 !pnpm-lock.yaml
 !package.json

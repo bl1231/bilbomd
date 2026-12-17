@@ -16,10 +16,6 @@ ARG FROM_IMAGE=ghcr.io/bl1231/bilbomd-scoper-base:0.0.5
 FROM ${FROM_IMAGE}
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Swap the NodeSource repo to 26.x and install the pinned Node.js release
-RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
-    rm -f /var/lib/apt/lists/lock && \
-    curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
-    apt-get install -y --no-install-recommends nodejs=26.14.0-1nodesource1 && \
-    apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* && \
-    node --version | grep -qx 'v26.14.0'
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh

@@ -1,7 +1,9 @@
 # --------------------------------------------------------------------------------------
 # Build stage 1 - Install Miniforge3
-# FROM node:22-slim AS bilbomd-backend-step1
-FROM node:26.14.0 AS bilbomd-backend-step1
+FROM buildpack-deps:bookworm AS bilbomd-backend-step1
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh
 
 RUN apt-get update && \
     apt-get install -y ncat ca-certificates wget libgl1-mesa-dev && \

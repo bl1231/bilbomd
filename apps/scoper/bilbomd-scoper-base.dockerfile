@@ -54,9 +54,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     apt-get update && \
     apt-get install -y --no-install-recommends curl wget unzip git libgsl-dev ca-certificates && \
     update-ca-certificates && \
-    curl -fsSL https://deb.nodesource.com/setup_26.x | bash - && \
-    apt-get install -y --no-install-recommends nodejs=26.14.0-1nodesource1 && \
     apt-get clean && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
+
+RUN --mount=type=bind,source=.nvmrc,target=/tmp/.nvmrc \
+    --mount=type=bind,source=tools/install-node.sh,target=/tmp/install-node.sh \
+    bash /tmp/install-node.sh
 
 # Copy compiled artifacts
 COPY --from=build-deps /usr/local/bin/reduce /usr/local/bin/
