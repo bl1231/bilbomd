@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { nerscHttp } from './nersc-http.js'
 import jwt from 'jsonwebtoken'
 import fs from 'fs'
 import { logger } from '../../helpers/loggers.js'
@@ -35,7 +36,7 @@ const getAccessToken = async (clientAssertion: string): Promise<string> => {
 
   try {
     // logger.info('getAccessToken about to request accessToken')
-    const response = await axios.post(tokenUrl, params, {
+    const response = await nerscHttp.post(tokenUrl, params, {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
     })
     // logger.info(`Response from NERSC API: ${JSON.stringify(response.data, null, 2)}`)

@@ -12,6 +12,7 @@ import {
 import { logger } from '../helpers/loggers.js'
 import { config } from '../config/config.js'
 import axios from 'axios'
+import { nerscHttp } from '../services/functions/nersc-http.js'
 import { ensureValidToken } from '../services/functions/nersc-api-token-functions.js'
 import { JobStatusOutputSacct } from '../types/nersc.js'
 import { getSlurmStatusFile } from '../services/functions/nersc-api-functions.js'
@@ -608,7 +609,7 @@ const fetchNERSCJobState = async (
   }
 
   try {
-    const response = await axios.get(url, { headers })
+    const response = await nerscHttp.get(url, { headers })
 
     if (response.data.output && response.data.output.length > 0) {
       const jobDetails: JobStatusOutputSacct = response.data.output[0]

@@ -1,21 +1,15 @@
 import path from 'path'
 import axios from 'axios'
-import axiosRetry from 'axios-retry'
+import { nerscHttp } from './nersc-http.js'
 import qs from 'qs'
 import { logger } from '../../helpers/loggers.js'
 import { config } from '../../config/config.js'
-import { NERSC_RETRY, INTERVALS, NERSC_PATHS } from '../../config/constants.js'
+import { INTERVALS, NERSC_PATHS } from '../../config/constants.js'
 import { IJob } from '@bilbomd/mongodb-schema'
 import { ensureValidToken } from './nersc-api-token-functions.js'
 import { TaskStatusResponse } from '../../types/nersc.js'
 
 const environment: string = process.env.NODE_ENV || 'development'
-
-// Configure axios to retry on failure
-axiosRetry(axios, {
-  retries: NERSC_RETRY.MAX_ATTEMPTS,
-  retryDelay: axiosRetry.exponentialDelay
-})
 
 const executeNerscScript = async (
   scriptName: string,
@@ -40,7 +34,7 @@ const executeNerscScript = async (
   })
 
   try {
-    const response = await axios.post(url, data, { headers })
+    const response = await nerscHttp.post(url, data, { headers })
     logger.info(
       `Script executed successfully: ${JSON.stringify(response.data)}`
     )
@@ -68,7 +62,7 @@ const submitJobToNersc = async (Job: IJob): Promise<string> => {
   })
 
   try {
-    const response = await axios.post(url, data, { headers })
+    const response = await nerscHttp.post(url, data, { headers })
     logger.info(
       `Job submitted to Superfacility API: ${JSON.stringify(response.data)}`
     )
@@ -96,7 +90,7 @@ const monitorTaskAtNERSC = async (
     }
 
     try {
-      const response = await axios.get(url, { headers })
+      const response = await nerscHttp.get(url, { headers })
       // logger.info(`monitorTask: ${JSON.stringify(response.data)}`)
       statusResponse = {
         id: response.data.id,
@@ -159,7 +153,7 @@ const downloadNerscWorkFile = async (
     binary: 'false'
   }
   try {
-    const response = await axios.get(url, { headers, params })
+    const response = await nerscHttp.get(url, { headers, params })
     // {
     //   "status": "OK",
     //   "file": "string",
