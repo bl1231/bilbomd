@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { IJob } from '@bilbomd/mongodb-schema'
 
@@ -22,7 +25,7 @@ vi.mock('../../../helpers/loggers.js', () => ({
   logger: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() }
 }))
 
-import { prepareBilboMDResults } from '../prepare-results.js'
+import { copyFiles, prepareBilboMDResults } from '../prepare-results.js'
 
 const statuses = () =>
   updateStepStatusMock.mock.calls.map(([, step, s]) => [step, s.status])
@@ -30,6 +33,34 @@ const statuses = () =>
 beforeEach(() => {
   vi.clearAllMocks()
   updateStepStatusMock.mockResolvedValue(undefined)
+})
+
+describe('copyFiles', () => {
+  it('copies only matching result files from a path with spaces', async ({
+    onTestFinished
+  }) => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'worker results '))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    const destination = path.join(dir, 'results')
+    await writeFile(path.join(dir, 'ensembles_size1.txt'), 'one')
+    await writeFile(path.join(dir, 'ensembles_size2.txt'), 'two')
+    await writeFile(path.join(dir, 'ensembles_size1.log'), 'skip')
+
+    await copyFiles({
+      source: path.join(dir, 'ensembles_size*.txt'),
+      destination,
+      filename: 'ensembles_size*.txt',
+      isCritical: true
+    })
+
+    expect((await readdir(destination)).sort()).toEqual([
+      'ensembles_size1.txt',
+      'ensembles_size2.txt'
+    ])
+    expect(
+      await readFile(path.join(destination, 'ensembles_size2.txt'), 'utf8')
+    ).toBe('two')
+  })
 })
 
 describe('prepareBilboMDResults', () => {

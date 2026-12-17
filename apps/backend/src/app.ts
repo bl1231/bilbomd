@@ -197,8 +197,12 @@ app.get('/healthcheck', (req: Request, res: Response) => {
   }
 })
 
-// cron
-new CronJob('11 1 * * *', deleteOldJobs, null, true, 'America/Los_Angeles')
+CronJob.from({
+  cronTime: '11 1 * * *',
+  timeZone: 'America/Los_Angeles',
+  onTick: deleteOldJobs,
+  start: true
+})
 
 app.all(/.*/, (req, res) => {
   res.status(404)
