@@ -11,9 +11,9 @@ from utils.logger import get_logger
 logger = get_logger("rigid_body")
 
 
-def get_rigid_bodies(modeller, configs):
+def get_body_atoms(modeller, configs):
     """
-    Returns a dictionary mapping rigid body names to a list of atom indices,
+    Returns a dictionary mapping rigid or fixed body names to a list of atom indices,
     based on the given configurations.
 
     Each configuration should contain:
@@ -22,13 +22,13 @@ def get_rigid_bodies(modeller, configs):
             - "chain_id": the chain identifier.
             - "residues": either a dictionary with keys "start" and "stop" or an iterable of residue IDs.
     """
-    rigid_bodies = {}
+    bodies = {}
 
-    for config in configs:
-        name = config["name"]
+    for i, config in enumerate(configs):
+        name = config.get("name", f"body-{i}")
         segments = config.get("segments", [])
 
-        body_atoms = rigid_bodies.get(name, [])
+        body_atoms = bodies.get(name, [])
         seen_indices = set(body_atoms)
 
         for segment in segments:
@@ -49,9 +49,9 @@ def get_rigid_bodies(modeller, configs):
                             seen_indices.add(atom.index)
 
         if body_atoms:
-            rigid_bodies[name] = body_atoms
+            bodies[name] = body_atoms
 
-    return rigid_bodies
+    return bodies
 
 
 def create_rigid_bodies(system, positions, bodies):

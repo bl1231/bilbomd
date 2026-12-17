@@ -22,7 +22,7 @@ from openmm import System, Vec3, unit  # noqa: E402
 from openmm.app import Element, Topology  # noqa: E402
 
 from utils.fixed_bodies import apply_fixed_body_constraints  # noqa: E402
-from utils.rigid_body import get_rigid_bodies  # noqa: E402
+from utils.rigid_body import get_body_atoms  # noqa: E402
 
 CARBON = Element.getBySymbol("C")
 
@@ -58,6 +58,11 @@ def fixed(chain_id: str, start: int, stop: int):
     ]
 
 
+def apply_fixed(system, modeller, config):
+    bodies = get_body_atoms(modeller, config)
+    apply_fixed_body_constraints(system, modeller.positions, bodies.values())
+
+
 def restrained_residues(system, modeller):
     force = system.getForce(system.getNumForces() - 1)
     indices = [force.getParticleParameters(i)[0] for i in range(force.getNumParticles())]
@@ -66,19 +71,19 @@ def restrained_residues(system, modeller):
 
 def test_restraints_include_both_ends():
     system, modeller = make_model({"A": range(1, 8), "B": range(1, 8)})
-    apply_fixed_body_constraints(system, modeller, fixed("A", 2, 4))
+    apply_fixed(system, modeller, fixed("A", 2, 4))
     assert restrained_residues(system, modeller) == [("A", 2), ("A", 3), ("A", 4)]
 
 
 def test_a_single_residue_is_restrained():
     system, modeller = make_model({"A": range(1, 8)})
-    apply_fixed_body_constraints(system, modeller, fixed("A", 5, 5))
+    apply_fixed(system, modeller, fixed("A", 5, 5))
     assert restrained_residues(system, modeller) == [("A", 5)]
 
 
 def test_fixed_and_rigid_select_the_same_residues():
     system, modeller = make_model({"A": range(10, 30)})
     config = fixed("A", 12, 20)
-    apply_fixed_body_constraints(system, modeller, config)
-    rigid = get_rigid_bodies(modeller, config)
+    apply_fixed(system, modeller, config)
+    rigid = get_body_atoms(modeller, config)
     assert restrained_residues(system, modeller) == residues_of(modeller, rigid["FixedBody1"])

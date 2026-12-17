@@ -678,16 +678,21 @@ def register_ligand_templates_for_topology(
     return _register_gaff_generator(forcefield, sdf_map)
 
 
+def read_restart_pdb(pdb_path: str, names: set[str]) -> PDBFile:
+    """Preserve declared residue names when reading a prepared structure."""
+    if not names:
+        return PDBFile(file=pdb_path)
+    with open(pdb_path, encoding="utf-8") as stream:
+        masked, originals = mask_ligand_names(stream.read(), names)
+    pdb = PDBFile(StringIO(masked))
+    restore_ligand_names(pdb.topology, originals)
+    return pdb
+
+
 def load_restart_modeller(pdb_path: str, forcefield: ForceField, inputs: dict) -> Modeller:
     """Restore the SDF topology without reordering the atoms in the restart state."""
     files = local_ligand_files(inputs)
-    if files:
-        with open(pdb_path, encoding="utf-8") as stream:
-            masked, originals = mask_ligand_names(stream.read(), set(files))
-        pdb = PDBFile(StringIO(masked))
-        restore_ligand_names(pdb.topology, originals)
-    else:
-        pdb = PDBFile(file=pdb_path)
+    pdb = read_restart_pdb(pdb_path, set(files or ()))
     modeller = Modeller(pdb.topology, pdb.positions)
     molecules = register_ligand_templates_for_topology(modeller.topology, forcefield, inputs["dir"], files)
     if files:

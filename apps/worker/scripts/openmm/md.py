@@ -14,14 +14,13 @@ from openmm.app import (
     StateDataReporter,
 )
 from openmm.unit import angstroms
-from utils.fixed_bodies import apply_fixed_body_constraints
+from utils.ligand_retention import apply_body_constraints
 from utils.logger import get_logger
 from utils.md_errors import is_nan_error, unstable_message
 from utils.model_prep import load_restart_modeller
 from utils.pdb_writer import PositionCapture
 from utils.rg_atoms import select_rg_atom_indices
 from utils.rgyr import RadiusOfGyrationCVForce, RgyrDmaxCapture
-from utils.rigid_body import create_rigid_bodies, get_rigid_bodies
 
 logger = get_logger("md")
 
@@ -57,17 +56,6 @@ def run_md_for_rg(rg, config_path, gpu_id=None):
     forcefield = ForceField(*config["input"]["forcefield"])
     modeller = load_restart_modeller(input_pdb_file, forcefield, config["input"])
 
-    fixed_bodies_config = config["constraints"]["fixed_bodies"]
-    rigid_bodies_configs = config["constraints"]["rigid_bodies"]
-
-    # Get all rigid bodies from the modeller based on our configurations.
-    rigid_bodies = get_rigid_bodies(modeller, rigid_bodies_configs)
-    for name, atoms in rigid_bodies.items():
-        logger.info(
-            f"[GPU {gpu_id}] Rigid body '{name}': {len(atoms)} atoms — indices: "
-            f"{atoms[:10]}{'...' if len(atoms) > 10 else ''}"
-        )
-
     # ⚙️ Build system
     system = forcefield.createSystem(
         modeller.topology,
@@ -79,12 +67,7 @@ def run_md_for_rg(rg, config_path, gpu_id=None):
         removeCMMotion=False,
     )
 
-    # 🔒 Apply fixed body constraints and rigid bodies
-    logger.info(f"[GPU {gpu_id}] Applying fixed body constraints...")
-    apply_fixed_body_constraints(system, modeller, fixed_bodies_config)
-
-    logger.info(f"[GPU {gpu_id}] Applying rigid body constraints...")
-    create_rigid_bodies(system, modeller.positions, list(rigid_bodies.values()))
+    apply_body_constraints(system, modeller, config, restart=True)
 
     # ⛓️ RG restraint — applied to one atom per residue (protein CA, nucleotide P)
     # so it matches the Rg/Dmax capture below, covers DNA/RNA as well as protein,
