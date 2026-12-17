@@ -5,7 +5,7 @@
     "esbenp.prettier-vscode",
 
     // TypeScript / React ecosystem
-    "ms-vscode.vscode-typescript-next",
+    "TypeScriptTeam.native-preview",
     "bradlc.vscode-tailwindcss",
 
     // Python ecosystem

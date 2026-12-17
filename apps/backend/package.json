@@ -79,6 +79,6 @@
     "concurrently": "^10.1.0",
     "eslint-plugin-jest": "^29.17.5",
     "supertest": "^7.3.2",
-    "typescript": "^6.0.3"
+    "typescript": "npm:@typescript/typescript6@6.0.2"
   }
 }
