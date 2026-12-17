@@ -126,6 +126,7 @@ const runPrepPdb = async (data: PrepPdbData): Promise<void> => {
 interface CifToPdbData {
   uuid: string
   pdb_file: string
+  ligand_resnames?: string[]
 }
 
 /**
@@ -142,7 +143,8 @@ const runCifToPdb = async (data: CifToPdbData): Promise<string> => {
     '/app/scripts/cif_to_pdb.py',
     [
       path.join(workingDir, data.pdb_file),
-      path.join(workingDir, outputPdbName)
+      path.join(workingDir, outputPdbName),
+      ...(data.ligand_resnames ?? [])
     ],
     'cif_to_pdb',
     'runCifToPdb'

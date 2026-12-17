@@ -291,9 +291,11 @@ describe('runOmmMD failure reporting', () => {
     )
   })
 
-  it('includes the failed cofactor and cause in the job error', async () => {
+  it.each([
+    'Cannot prepare cofactor FAD: GAFF2 parameterization failed',
+    'Ligand preparation failed: Cannot map GDP to A:274'
+  ])('reports the preparation error %s', async (message) => {
     await setupRgs([20])
-    const message = 'Cannot prepare cofactor FAD: GAFF2 parameterization failed'
     runPythonStep.mockImplementation(
       async (_script: string, _cfg: string, opts: StepOpts) => {
         opts.onStderrLine(`ERROR: ${message}`)
@@ -316,7 +318,7 @@ describe('runOmmMD failure reporting', () => {
   })
 })
 
-describe('prepareOpenMMConfig rigid body overlaps', () => {
+describe('prepareOpenMMConfig', () => {
   const rigidBody = (
     name: string,
     chain_id: string,
@@ -345,6 +347,26 @@ describe('prepareOpenMMConfig rigid body overlaps', () => {
     })
     return fsMod.default
   }
+
+  it.each([
+    { ligands: undefined },
+    { ligands: [] },
+    {
+      ligands: [
+        { resname: 'GDP', sdf_file: 'GDP.sdf', source: 'rcsb' as const },
+        { resname: 'LIG', sdf_file: 'custom.sdf', source: 'user' as const }
+      ]
+    }
+  ])('preserves ligand opt-in for $ligands', async ({ ligands }) => {
+    await loadConstraints([])
+    const { default: yaml } = await import('yaml')
+    const job = makeConfigJob()
+    job.openmm_parameters = { ligands }
+    await prepareOpenMMConfig(job)
+    const { input } = vi.mocked(yaml.stringify).mock.lastCall![0]
+    if (ligands === undefined) expect(input).not.toHaveProperty('ligands')
+    else expect(input.ligands).toEqual(ligands)
+  })
 
   it('fails before writing the config when rigid bodies share residues', async () => {
     const fs = await loadConstraints([

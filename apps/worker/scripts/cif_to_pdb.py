@@ -1,7 +1,7 @@
 """Convert an mmCIF file to PDB format using biopython.
 
 Usage:
-    python cif_to_pdb.py <input.cif> <output.pdb>
+    python cif_to_pdb.py <input.cif> <output.pdb> [ligand names...]
 
 Some tools write mmCIF files without the optional _atom_site.occupancy and
 _atom_site.B_iso_or_equiv columns, which Biopython's MMCIFParser requires.
@@ -64,13 +64,44 @@ def fill_missing_columns(cif: dict) -> list[str]:
     return added
 
 
-def convert(input_cif: str, output_pdb: str) -> list[str]:
+def check_ligand_links(cif: dict, ligand_names: set[str]) -> None:
+    """PDBIO drops _struct_conn, so reject covalent links before conversion."""
+    def partner_id(i: int, partner: str):
+        def field(name: str):
+            column = as_list(cif.get(f"_struct_conn.{name}", []))
+            return column[i] if i < len(column) and column[i] not in (".", "?") else None
+
+        # MMCIFParser writes the label residue name and author numbering.
+        symmetry = field(f"{partner}_symmetry") or "1_555"
+        return (
+            field(f"{partner}_label_comp_id") or field(f"{partner}_auth_comp_id"),
+            field(f"{partner}_auth_asym_id") or field(f"{partner}_label_asym_id"),
+            field(f"{partner}_auth_seq_id") or field(f"{partner}_label_seq_id"),
+            field(f"pdbx_{partner}_PDB_ins_code"),
+            field(f"{partner}_label_asym_id"),
+            symmetry.strip().replace("_", "").lstrip("0"),
+        )
+
+    for i, kind in enumerate(as_list(cif.get("_struct_conn.conn_type_id", []))):
+        if not kind.lower().startswith(("covale", "disulf")):
+            continue
+        first, second = partner_id(i, "ptnr1"), partner_id(i, "ptnr2")
+        if first == second:
+            continue  # Some writers include bonds within a single ligand.
+        for name in (first[0], second[0]):
+            if name in ligand_names:
+                raise CifConversionError(f"Covalently bound ligand {name} is unsupported.")
+
+
+def convert(input_cif: str, output_pdb: str, ligand_names: set[str] | None = None) -> list[str]:
     """Convert input_cif to output_pdb; return the columns that were filled in."""
     try:
         cif = MMCIF2Dict(input_cif)
     except Exception as exc:
         raise CifConversionError(f"Could not read the mmCIF file: {exc}") from exc
 
+    if ligand_names:
+        check_ligand_links(cif, ligand_names)
     added = fill_missing_columns(cif)
 
     source = input_cif
@@ -106,12 +137,12 @@ def convert(input_cif: str, output_pdb: str) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) != 3:
-        print("Usage: cif_to_pdb.py <input.cif> <output.pdb>", file=sys.stderr)
+    if len(argv) < 3:
+        print("Usage: cif_to_pdb.py <input.cif> <output.pdb> [ligand names...]", file=sys.stderr)
         return 1
     input_cif, output_pdb = argv[1], argv[2]
     try:
-        added = convert(input_cif, output_pdb)
+        added = convert(input_cif, output_pdb, set(argv[3:]))
     except CifConversionError as exc:
         print(f"{os.path.basename(input_cif)}: {exc}", file=sys.stderr)
         return 1

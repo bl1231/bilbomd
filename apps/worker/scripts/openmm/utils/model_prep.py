@@ -14,6 +14,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from io import StringIO
+from typing import TYPE_CHECKING
 
 from openmm.app import ForceField, Modeller, PDBFile
 from openmm.unit import angstroms
@@ -26,6 +27,20 @@ from utils.glycam_rename import (
     rename_glycam_residues,
 )
 from utils.logger import get_logger
+from utils.local_ligands import (
+    LigandError,
+    OfflinePDBFixer,
+    check_ligand_contacts,
+    detach_ligands,
+    local_ligand_files,
+    mask_ligand_names,
+    prepare_ligand_bonds,
+    repair_missing_atoms,
+    restore_ligand_names,
+)
+
+if TYPE_CHECKING:
+    from openff.toolkit import Molecule
 
 logger = get_logger("model_prep")
 
@@ -372,39 +387,45 @@ def _find_organic_ligand_sdfs(input_dir: str, unknown_resnames: list[str]) -> di
     return found
 
 
-def _load_sdf_molecule(sdf_path: str) -> "Molecule":
+def _load_sdf_molecule(sdf_path: str, *, strict: bool = False) -> Molecule:
     """Load first molecule from SDF with correct 3D dimensionality flag.
 
     RCSB ideal SDF files are sometimes tagged as 2D even though coordinates
     have non-zero Z values. Loading via RDKit first and calling Set3D(True)
     suppresses the RDKit warning before the OpenFF layer processes the mol.
     """
-    from rdkit.Chem import SDMolSupplier
+    from rdkit.Chem import GetMolFrags, SDMolSupplier
     from openff.toolkit import Molecule
 
     supplier = SDMolSupplier(sdf_path, removeHs=False, sanitize=True)
+    if strict and len(supplier) != 1:
+        raise ValueError("Expected exactly one molecule in the SDF")
     rdmol = next(iter(supplier), None)
     if rdmol is None:
         raise ValueError(f"No molecule found in {sdf_path}")
+    if strict and len(GetMolFrags(rdmol)) != 1:
+        raise ValueError("Expected one connected molecule in the SDF")
     if rdmol.GetNumConformers() > 0:
         rdmol.GetConformer().Set3D(True)
     return Molecule.from_rdkit(rdmol, allow_undefined_stereo=True)
 
 
-def _register_gaff_generator(forcefield: ForceField, sdf_map: dict[str, str]) -> set[str]:
+def _register_gaff_generator(
+    forcefield: ForceField, sdf_map: dict[str, str], *, strict: bool = False
+) -> dict[str, Molecule]:
     """Pre-generate GAFF2 templates for organic ligands and load them into the ForceField.
 
     Uses Gasteiger charges (milliseconds) instead of AM1-BCC/sqm (10-20 min).
     Templates are renamed from their canonical SMILES to the PDB residue name so that
     ForceField.addHydrogens() and createSystem() can find them by name.
     """
-    gaff_resnames: set[str] = set()
+    molecules = {}
     for resname, sdf_path in sdf_map.items():
         try:
             from openmmforcefields.generators import GAFFTemplateGenerator
             from lxml import etree
 
-            mol = _load_sdf_molecule(sdf_path)
+            mol = _load_sdf_molecule(sdf_path, strict=strict)
             mol.name = resname
             logger.info(f"  Loaded {resname} from {sdf_path} ({mol.n_atoms} atoms)")
 
@@ -423,16 +444,16 @@ def _register_gaff_generator(forcefield: ForceField, sdf_map: dict[str, str]) ->
             ffxml_renamed = etree.tostring(tree, encoding="unicode")
 
             forcefield.loadFile(StringIO(ffxml_renamed))
-            gaff_resnames.add(resname)
+            molecules[resname] = mol
             logger.info(f"  GAFF2 template for {resname} loaded (Gasteiger charges)")
         except Exception as exc:
-            reason = f"GAFF2 parameterization failed for {resname}.sdf"
+            reason = f"GAFF2 parameterization failed for {os.path.basename(sdf_path)}"
             raise _cofactor_error(resname, reason, exc) from None
 
-    if gaff_resnames:
-        logger.info(f"GAFF2 templates ready for: {sorted(gaff_resnames)}")
+    if molecules:
+        logger.info(f"GAFF2 templates ready for: {sorted(molecules)}")
 
-    return gaff_resnames
+    return molecules
 
 
 def _build_residue_heavy_graph(residue) -> tuple[list, dict[int, set[int]], dict[int, int]]:
@@ -551,7 +572,7 @@ def _build_charmm36_hydrogen_definitions(charmm36_resnames: frozenset[str]) -> s
     return ET.tostring(root, encoding="unicode") if len(root) > 0 else ""
 
 
-def _generate_ligand_hydrogen_definitions(modeller: Modeller, sdf_map: dict[str, str], gaff_resnames: set[str]) -> str:
+def _generate_ligand_hydrogen_definitions(modeller: Modeller, molecules: dict[str, Molecule]) -> str:
     root = ET.Element("Residues")
     loaded_any = False
 
@@ -559,15 +580,13 @@ def _generate_ligand_hydrogen_definitions(modeller: Modeller, sdf_map: dict[str,
     for residue in modeller.topology.residues():
         residues_by_name[residue.name].append(residue)
 
-    for resname in sorted(gaff_resnames):
-        sdf_path = sdf_map.get(resname)
+    for resname, mol in molecules.items():
         residue_candidates = residues_by_name.get(resname, [])
-        if not sdf_path or not residue_candidates:
+        if not residue_candidates:
             continue
 
         residue = residue_candidates[0]
         try:
-            mol = _load_sdf_molecule(sdf_path)
             mapping = _map_heavy_atoms(residue, mol)
             if mapping is None:
                 logger.warning(f"  Could not map heavy-atom graph for {resname}; skipping ligand hydrogen definitions.")
@@ -626,22 +645,54 @@ def register_ligand_templates_for_topology(
     topology,
     forcefield: ForceField,
     input_dir: str,
-) -> tuple[set[str], dict[str, str]]:
-    """Register GAFF2 templates for unknown non-metal ligands present in `topology`."""
+    local_files: dict[str, str] | None = None,
+) -> dict[str, Molecule]:
+    """Register GAFF2 templates. Only legacy jobs may resolve missing SDFs online."""
     known_templates = set(forcefield._templates.keys())
-    unknown_organic_resnames = list({
+    unknown = {
         res.name for res in topology.residues()
         if res.name not in known_templates
         and res.name not in _STANDARD_BIOMOL_NAMES
-        and not _is_glycam_name(res.name)
+        and (not _is_glycam_name(res.name) or (local_files and res.name in local_files))
         and not _has_metal_atoms(res)
-    })
-    if not unknown_organic_resnames:
-        return set(), {}
+    }
+    if local_files is not None:
+        conflicts = local_files.keys() & known_templates
+        if conflicts:
+            raise LigandError(
+                f"Declared ligand(s) {', '.join(sorted(conflicts))} conflict with built-in "
+                "force field templates. The supplied SDF cannot be replaced by name."
+            )
+        unexpected = unknown - local_files.keys()
+        if unexpected:
+            raise LigandError(f"Missing local ligand definition for {', '.join(sorted(unexpected))}.")
+        missing = local_files.keys() - unknown
+        if missing:
+            raise LigandError(f"Expected free organic ligand(s) missing or unsupported: {', '.join(sorted(missing))}.")
+        return _register_gaff_generator(forcefield, local_files, strict=True)
+    if not unknown:
+        return {}
 
-    logger.info(f"Unknown organic residues detected: {sorted(unknown_organic_resnames)}")
-    sdf_map = _find_organic_ligand_sdfs(input_dir, unknown_organic_resnames)
-    return _register_gaff_generator(forcefield, sdf_map), sdf_map
+    logger.info(f"Unknown organic residues detected: {sorted(unknown)}")
+    sdf_map = _find_organic_ligand_sdfs(input_dir, sorted(unknown))
+    return _register_gaff_generator(forcefield, sdf_map)
+
+
+def load_restart_modeller(pdb_path: str, forcefield: ForceField, inputs: dict) -> Modeller:
+    """Restore the SDF topology without reordering the atoms in the restart state."""
+    files = local_ligand_files(inputs)
+    if files:
+        with open(pdb_path, encoding="utf-8") as stream:
+            masked, originals = mask_ligand_names(stream.read(), set(files))
+        pdb = PDBFile(StringIO(masked))
+        restore_ligand_names(pdb.topology, originals)
+    else:
+        pdb = PDBFile(file=pdb_path)
+    modeller = Modeller(pdb.topology, pdb.positions)
+    molecules = register_ligand_templates_for_topology(modeller.topology, forcefield, inputs["dir"], files)
+    if files:
+        prepare_ligand_bonds(modeller, molecules, include_h=True)
+    return modeller
 
 
 # ---------------------------------------------------------------------------
@@ -795,6 +846,13 @@ def prepare_modeller(
     with open(initial_pdb_file, "r", encoding="utf-8") as f:
         raw_pdb = f.read()
 
+    files = local_ligand_files(config["input"])
+    fixer_type = OfflinePDBFixer if files is not None else PDBFixer
+    masked, originals = mask_ligand_names(raw_pdb, set(files or ()))
+    fixer = fixer_type(pdbfile=StringIO(_normalize_charmm_nucleic_names(masked)))
+    restore_ligand_names(fixer.topology, originals)
+    ligands = detach_ligands(fixer, set(files), raw_pdb) if files else None
+
     if has_carbohydrates:
         # Fix missing residues/atoms on the original PDB BEFORE GLYCAM renaming.
         # GLYCAM names (NLN, OLS, OLT, 0MA, 0NB, etc.) are unknown to PDBFixer's
@@ -802,7 +860,7 @@ def prepare_modeller(
         # chain gaps exist. Running PDBFixer first on standard names ensures gaps
         # (e.g. missing loops) are correctly detected and repaired.
         logger.info("Glycoprotein mode: running PDBFixer on original PDB to fix chain gaps...")
-        pre_fixer = PDBFixer(pdbfile=StringIO(_normalize_charmm_nucleic_names(raw_pdb)))
+        pre_fixer = fixer
         pre_fixer.findMissingResidues()
         logger.info(f"Missing residues found by PDBFixer: {pre_fixer.missingResidues}")
         pre_fixer.findNonstandardResidues()
@@ -814,8 +872,7 @@ def prepare_modeller(
                     logger.info(f"  {r.name} → {s}")
                 pre_fixer.nonstandardResidues = truly_nonstandard
                 pre_fixer.replaceNonstandardResidues()
-        pre_fixer.findMissingAtoms()
-        pre_fixer.addMissingAtoms()
+        repair_missing_atoms(pre_fixer, ligands)
         # Add hydrogens while residues still have standard/CCD-recognized names.
         # This is especially important for organic cofactors/ligands (e.g., FAD):
         # GAFF templates are explicit-H, so leaving ligands dehydrogenated here
@@ -843,7 +900,7 @@ def prepare_modeller(
         for line in glycam_log:
             logger.info(line)
 
-        fixer = PDBFixer(pdbfile=StringIO(renamed_pdb))
+        fixer = fixer_type(pdbfile=StringIO(renamed_pdb))
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
             logger.info("Nonstandard residues found (GLYCAM names expected here, not replaced):")
@@ -870,8 +927,6 @@ def prepare_modeller(
         # Hydrogens are added below via modeller.addHydrogens() using GLYCAM_06j-1.xml.
         logger.info("Glycoprotein mode: skipping PDBFixer.addMissingHydrogens() to avoid GLYCAM CCD downloads.")
     else:
-        normalized_pdb = _normalize_charmm_nucleic_names(raw_pdb)
-        fixer = PDBFixer(pdbfile=StringIO(normalized_pdb))
         fixer.findMissingResidues()
         fixer.findNonstandardResidues()
         if fixer.nonstandardResidues:
@@ -880,8 +935,7 @@ def prepare_modeller(
                 logger.info(f" - {residue}")
         else:
             logger.info("No nonstandard residues found.")
-        fixer.findMissingAtoms()
-        fixer.addMissingAtoms()
+        repair_missing_atoms(fixer, ligands)
         fixer.addMissingHydrogens(pH=7.0)
 
     modeller = Modeller(fixer.topology, fixer.positions)
@@ -910,18 +964,20 @@ def prepare_modeller(
     _remove_5prime_terminal_phosphates(modeller)
 
     # Organic cofactors must have a template before unsupported metals are removed.
-    gaff_resnames, sdf_map = register_ligand_templates_for_topology(
-        modeller.topology,
-        forcefield,
-        config["input"]["dir"],
+    if ligands is not None:
+        modeller.add(ligands.topology, ligands.positions)
+        check_ligand_contacts(modeller, set(files), after_repair=True)
+    molecules = register_ligand_templates_for_topology(
+        modeller.topology, forcefield, config["input"]["dir"], files
     )
+    gaff_resnames = set(molecules)
 
     _remove_unknown_residues(modeller, forcefield, frozenset(gaff_resnames))
 
     # Add hydrogen definitions for GAFF residues so Modeller.addHydrogens() can
     # fill in missing ligand H atoms before force-field matching.
-    if gaff_resnames and sdf_map:
-        ligand_h_xml = _generate_ligand_hydrogen_definitions(modeller, sdf_map, gaff_resnames)
+    if gaff_resnames and files is None:
+        ligand_h_xml = _generate_ligand_hydrogen_definitions(modeller, molecules)
         if ligand_h_xml:
             Modeller.loadHydrogenDefinitions(StringIO(ligand_h_xml))
 
@@ -945,6 +1001,7 @@ def prepare_modeller(
         and atom.residue.name not in gaff_resnames
     ]
     modeller.delete(h_atoms)
+    variants = prepare_ligand_bonds(modeller, molecules) if files else None
 
     # glycam-hydrogens.xml defines which H atoms to add for GLYCAM residues (OLS, OLT, NLN,
     # and all sugar codes). Without loading it, addHydrogens() skips those residues and the
@@ -961,9 +1018,11 @@ def prepare_modeller(
             Modeller.loadHydrogenDefinitions(StringIO(charmm36_h_xml))
 
     try:
-        modeller.addHydrogens(forcefield, pH=7.0)
+        modeller.addHydrogens(forcefield, pH=7.0, variants=variants)
     except ValueError as e:
         info = _extract_template_error_info(str(e))
+        if files and info and info["residue_name"] in files:
+            raise LigandError(f"Template match failed for ligand {info['residue_name']}: {e}") from e
         if info:
             logger.info(f"BILBOMD_OPENMM_ERROR: {json.dumps({**info, 'message': str(e)})}")
         raise

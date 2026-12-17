@@ -104,6 +104,15 @@ describe('pdb-to-crd', () => {
   })
 
   describe('runCifToPdb', () => {
+    it('passes resolved ligand names for the covalent link check', async () => {
+      await runCifToPdb({
+        uuid: 'u1',
+        pdb_file: 'structure.cif',
+        ligand_resnames: ['LIG', 'GDP']
+      })
+      expect(lastOpts(runProcessMock).args?.slice(3)).toEqual(['LIG', 'GDP'])
+    })
+
     it('resolves with the output PDB filename and passes both paths', async () => {
       const result = await runCifToPdb({
         uuid: 'u1',

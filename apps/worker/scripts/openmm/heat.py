@@ -10,7 +10,6 @@ from openmm.app import (
     CutoffNonPeriodic,
     ForceField,
     HBonds,
-    Modeller,
     PDBFile,
     Simulation,
 )
@@ -18,7 +17,7 @@ from openmm.openmm import XmlSerializer
 from openmm.unit import kelvin, kilojoules_per_mole, nanometer, picoseconds
 from utils.fixed_bodies import apply_fixed_body_constraints
 from utils.logger import get_logger
-from utils.model_prep import register_ligand_templates_for_topology
+from utils.model_prep import load_restart_modeller
 from utils.rigid_body import create_rigid_bodies, get_rigid_bodies
 
 logger = get_logger("heat")
@@ -53,12 +52,10 @@ for d in [output_dir, min_dir, heat_dir, md_dir]:
 
 # Load minimized structure
 input_pdb_file = os.path.join(min_dir, minimized_pdb_file)
-pdb = PDBFile(file=input_pdb_file)
 
 # Initialize forcefield and modeller
 forcefield = ForceField(*config["input"]["forcefield"])
-modeller = Modeller(pdb.topology, pdb.positions)
-register_ligand_templates_for_topology(modeller.topology, forcefield, config["input"]["dir"])
+modeller = load_restart_modeller(input_pdb_file, forcefield, config["input"])
 
 fixed_bodies_config = config["constraints"]["fixed_bodies"]
 rigid_bodies_configs = config["constraints"]["rigid_bodies"]

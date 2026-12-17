@@ -346,6 +346,10 @@ def prepare_openmm_config(config, params):
         },
     }
 
+    parameters = params.get("openmm_parameters", {})
+    if "ligands" in parameters:
+        openmm_config["input"]["ligands"] = parameters["ligands"]
+
     # merge in the minimization, heating, and md parameters from params if they exist
     openmm_config["steps"]["minimization"]["parameters"]["max_iterations"] = int(
         params.get("openmm_parameters", {})
@@ -570,7 +574,7 @@ check_exit_code() {
     local detail=""
     local log="$WORKDIR/slurm-$SLURM_JOB_ID.err"
     if [ -r "$log" ]; then
-      detail=$(awk '/^ERROR: Cannot prepare cofactor / { print substr($0, 8, 500); exit }' "$log")
+      detail=$(awk '/^ERROR: (Cannot prepare cofactor |Ligand preparation failed: )/ { print substr($0, 8, 500); exit }' "$log")
     fi
     update_status "$step" Error "$detail"
     exit $exit_code

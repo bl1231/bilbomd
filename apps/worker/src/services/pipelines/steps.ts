@@ -90,7 +90,13 @@ export const cifToPdbStep = <
       status: 'Running',
       message: `Converting ${cifFile} to PDB format.`
     })
-    job.pdb_file = await runCifToPdb({ uuid: job.uuid, pdb_file: cifFile })
+    job.pdb_file = await runCifToPdb({
+      uuid: job.uuid,
+      pdb_file: cifFile,
+      ligand_resnames: job.openmm_parameters?.ligands?.map(
+        ({ resname }) => resname
+      )
+    })
     await updateStepStatus(job, 'cif2pdb', {
       status: 'Success',
       message: `Converted ${cifFile} to ${job.pdb_file}.`

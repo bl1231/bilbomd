@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).parent))
 import cif_to_pdb as c2p  # noqa: E402
 
@@ -51,6 +53,46 @@ def atom_lines(pdb: Path) -> list[str]:
 
 
 class TestCifToPdb:
+    @pytest.mark.parametrize("first,second", [("1_555", "2_555"), ("1_555", "1_655"), (".", "2_555")])
+    def test_rejects_link_to_symmetry_copy(self, first, second):
+        cif = {
+            "_struct_conn.conn_type_id": ["covale"],
+            "_struct_conn.ptnr1_label_comp_id": ["GDP"],
+            "_struct_conn.ptnr2_label_comp_id": ["GDP"],
+            "_struct_conn.ptnr1_symmetry": [first],
+            "_struct_conn.ptnr2_symmetry": [second],
+        }
+        with pytest.raises(c2p.CifConversionError, match="Covalently bound ligand GDP"):
+            c2p.check_ligand_links(cif, {"GDP"})
+        cif["_struct_conn.ptnr1_symmetry"] = ["?"]
+        cif["_struct_conn.ptnr2_symmetry"] = ["1_555"]
+        c2p.check_ligand_links(cif, {"GDP"})
+
+    def test_distinguishes_internal_bonds_from_links_between_ligand_copies(self):
+        cif = {
+            "_struct_conn.conn_type_id": ["covale"],
+            "_struct_conn.ptnr1_label_comp_id": ["GDP"],
+            "_struct_conn.ptnr2_label_comp_id": ["GDP"],
+            "_struct_conn.ptnr1_auth_seq_id": ["274"],
+            "_struct_conn.ptnr2_auth_seq_id": ["274"],
+        }
+        c2p.check_ligand_links(cif, {"GDP"})
+        cif["_struct_conn.ptnr2_auth_seq_id"] = ["275"]
+        with pytest.raises(c2p.CifConversionError, match="Covalently bound ligand GDP"):
+            c2p.check_ligand_links(cif, {"GDP"})
+
+    def test_rejects_covalent_ligands_before_links_are_lost(self, tmp_path, capsys):
+        cif = write_cif(tmp_path / "in.cif", with_occ_b=True)
+        with cif.open("a") as stream:
+            stream.write("loop_\n_struct_conn.conn_type_id\n_struct_conn.ptnr1_label_comp_id\n"
+                         "_struct_conn.ptnr2_label_comp_id\nmetalc MG GDP\ncovale MET LIG\n#\n")
+        out = tmp_path / "out.pdb"
+        args = ["cif_to_pdb.py", str(cif), str(out)]
+        assert c2p.main([*args, "GDP", "LIG"]) == 1
+        assert "Covalently bound ligand LIG" in capsys.readouterr().err
+        assert not out.exists()
+        assert c2p.main([*args, "GDP"]) == 0
+
     def test_converts_complete_file_unchanged(self, tmp_path):
         cif = write_cif(tmp_path / "in.cif", with_occ_b=True)
         out = tmp_path / "out.pdb"
