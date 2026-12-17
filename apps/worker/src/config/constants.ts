@@ -28,7 +28,8 @@ export const INTERVALS = {
 
 // NERSC API retry configuration
 export const NERSC_RETRY = {
-  MAX_ATTEMPTS: 11
+  MAX_RETRIES: 11,
+  INITIAL_DELAY_MS: 200
 } as const
 
 // Server configuration
