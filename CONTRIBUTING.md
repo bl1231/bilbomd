@@ -32,7 +32,7 @@ supporting multiple job types and execution engines.
 ### Prerequisites
 
 - Node.js 26.15.1 (pinned in `.nvmrc`)
-- pnpm 10+
+- pnpm version pinned in the root `package.json` (`packageManager`)
 - Docker & Docker Compose
 - MongoDB (local or containerized)
 - Redis (local or containerized)
@@ -46,7 +46,7 @@ cd bilbomd
 nvm install
 pnpm install
 
-# Transpile the Typescript
+# Build the workspace
 pnpm build
 
 # Pull the pre-built Docker images
@@ -104,6 +104,18 @@ pnpm -F @bilbomd/ui run dev
    ```
 
 If you run into setup issues on your platform, feel free to open an issue or discussion.
+
+### TypeScript compiler and editor
+
+Builds use TypeScript 7. The root `typescript7` alias provides `tsc`, while
+`typescript` points to Microsoft's TypeScript 6 compatibility package for
+`typescript-eslint`. Keep those aliases aligned across the workspace. A
+regular TypeScript 6 installation in an app can shadow the root `tsc`.
+
+Run `pnpm exec tsc --version` to check the build compiler and
+`pnpm exec tsc6 --version` to check the compatibility compiler.
+For VS Code, use the recommended [TypeScript 7 extension](https://marketplace.visualstudio.com/items?itemName=TypeScriptTeam.native-preview).
+The compatibility package does not include a VS Code language server.
 
 ## Code Standards
 

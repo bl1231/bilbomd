@@ -99,7 +99,7 @@
     "redux-mock-store": "^1.5.5",
     "sass-embedded": "^1.109.0",
     "type-fest": "^5.10.0",
-    "typescript": "^6.0.3",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "vite": "^8.4.4"
   }
 }

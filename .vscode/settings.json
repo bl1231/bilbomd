@@ -1,7 +1,4 @@
 {
-  // Use workspace TypeScript
-  "typescript.tsdk": "node_modules/typescript/lib",
-
   // Make ESLint aware of each workspace (so tsconfigRootDir resolves correctly)
   "eslint.workingDirectories": [
     { "directory": "apps/ui", "changeProcessCWD": true },
