@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+// @vitest-environment node
+// Keep File, FormData and fetch in the same runtime for multipart requests.
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { setupApiStore } from '../../test/testUtils'
 import { publicJobsApiSlice } from '../publicJobsApiSlice'
 import { apiSlice } from '../../app/api/apiSlice'
-import { waitFor } from '@testing-library/react'
 import { server } from '../../test/server'
 import { http, HttpResponse } from 'msw'
 import type { PublicJobStatus, AnonJobResponse } from '@bilbomd/bilbomd-types'
@@ -438,7 +439,7 @@ describe('public job tags', () => {
       store.dispatch(apiSlice.util.invalidateTags([{ type, id: 'other' }]))
       store.dispatch(apiSlice.util.invalidateTags([{ type, id: 'tok' }]))
 
-      await waitFor(() => expect(requests).toBe(2))
+      await vi.waitFor(() => expect(requests).toBe(2))
       // and no third request turns up from the other token's invalidation
       await new Promise((r) => setTimeout(r, 50))
       expect(requests).toBe(2)

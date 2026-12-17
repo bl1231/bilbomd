@@ -1,7 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, it, expect } from 'vitest'
-import '@testing-library/jest-dom'
 import { parseConstInp } from '@bilbomd/bilbomd-types'
 import { ConstraintSchematic } from '../ConstraintSchematic'
 

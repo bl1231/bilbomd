@@ -1,4 +1,3 @@
-import '@testing-library/jest-dom'
 import '@testing-library/jest-dom/vitest'
 import '@testing-library/react'
 import { afterEach, beforeAll, afterAll } from 'vitest'

@@ -1,6 +1,5 @@
 import React from 'react'
 import { describe, it, beforeEach, vi, Mock, expect } from 'vitest'
-import '@testing-library/jest-dom'
 import { render, screen } from '@testing-library/react'
 import NewBioEmuJob from '../NewBioEmuJobForm'
 import { useAddNewBioEmuJobMutation } from 'slices/jobsApiSlice'
