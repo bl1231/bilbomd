@@ -28,6 +28,7 @@
 !packages/eslint-config/**
 
 # Shared runtime assets
+!tools/copy-assets.mjs
 !tools/python/**
 !example-data/**
 

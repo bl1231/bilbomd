@@ -12,7 +12,7 @@
   "type": "module",
   "scripts": {
     "clean": "rimraf dist/*",
-    "copy-assets": "copyfiles --all --up 1 --exclude \"./**/*.{ts,tsx}\" \"./src/**/*\" ./dist",
+    "copy-assets": "node ../../tools/copy-assets.mjs dist",
     "lint": "eslint",
     "tsc": "tsc",
     "build": "pnpm run clean && pnpm run copy-assets && pnpm run tsc",

@@ -46,6 +46,7 @@ ENV HUSKY=0
 
 # Copy only needed sources (keep context small)
 COPY .npmrc pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY tools/copy-assets.mjs tools/
 COPY apps/scoper apps/scoper
 COPY packages/bilbomd-types packages/bilbomd-types
 COPY packages/mongodb-schema packages/mongodb-schema
