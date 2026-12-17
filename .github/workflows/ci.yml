@@ -58,6 +58,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - 'tools/copy-assets.mjs'
               - 'apps/backend/bilbomd-backend.dockerfile'
             ui:
               - 'apps/ui/**'
@@ -81,6 +82,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - 'tools/copy-assets.mjs'
               - 'apps/worker/bilbomd-worker.dockerfile'
             # What the in-image Python tests (worker-python-tests) exercise
             worker-python:
@@ -102,6 +104,7 @@ jobs:
               - 'pnpm-workspace.yaml'
               - 'package.json'
               - 'pnpm-lock.yaml'
+              - 'tools/copy-assets.mjs'
               - 'apps/scoper/bilbomd-scoper.dockerfile'
             schema:
               - 'packages/mongodb-schema/**'
