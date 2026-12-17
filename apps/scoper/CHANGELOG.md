@@ -1,5 +1,14 @@
 # @bilbomd/scoper
 
+## 1.10.34
+
+### Patch Changes
+
+- d63501f: Update the web interface and molecular viewer dependencies, including React, MUI and Molstar. Refresh the HTTP, email and queue dashboard libraries used by the services.
+- dca5c5c: Update Node.js to 26.15.1 in the backend, UI, worker and Scoper images.
+- 05e80d6: Update the MongoDB driver and job queue dependencies to include security fixes. The worker also receives a patched WebSocket client for Kubernetes.
+- 54dbcb5: Update the Redis client used by the backend, worker and Scoper to ioredis 6.2.0. Update the backend's ORCID login client to openid-client 6.9.1.
+
 ## 1.10.33
 
 ### Patch Changes
