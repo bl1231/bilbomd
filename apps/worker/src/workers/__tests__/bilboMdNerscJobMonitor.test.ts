@@ -377,6 +377,16 @@ describe('parseStatusLine', () => {
     })
   })
 
+  it('retains the cofactor failure alongside step timing', () => {
+    const detail = 'Cannot prepare cofactor FAD: GAFF2 parameterization failed'
+    const line = `minimize: Error 1759712749 1759712832 ${detail}`
+    expect(parseStatusLine(line)?.status).toMatchObject({
+      status: 'Error',
+      message: detail,
+      duration_ms: 83_000
+    })
+  })
+
   it('returns null for a line with no step', () => {
     expect(parseStatusLine('garbage')).toBeNull()
   })

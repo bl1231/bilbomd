@@ -537,7 +537,7 @@ def add_helper_functions():
     section = """
 # Updates a step's line in status.txt and records when it started and finished,
 # so BilboMD can show how long each step took. A line reads
-#   <step>: <status> [<started> [<completed>]]
+#   <step>: <status> [<started> [<completed> [<error message>]]]
 # with both times in seconds since the epoch.
 update_status() {
   local step=$1
@@ -545,11 +545,14 @@ update_status() {
   local now
   now=$(date +%s)
   echo "Update $step status: $status"
-  awk -v step="$step" -v status="$status" -v now="$now" '
+  STEP_DETAIL="${3:-}" awk -v step="$step" -v status="$status" -v now="$now" '
     index($0, step ": ") == 1 {
       started = ($3 ~ /^[0-9]+$/) ? $3 : now
       if (status == "Running") print step ": " status " " started
-      else if (status == "Success" || status == "Error") print step ": " status " " started " " now
+      else if (status == "Success" || status == "Error") {
+        detail = ENVIRON["STEP_DETAIL"]
+        print step ": " status " " started " " now (detail == "" ? "" : " " detail)
+      }
       else print step ": " status
       next
     }
@@ -564,7 +567,12 @@ check_exit_code() {
   local step=$2
   if [ $exit_code -ne 0 ]; then
     echo "Process in $step failed with exit code $exit_code. Failing SLURM job."
-    update_status $step Error
+    local detail=""
+    local log="$WORKDIR/slurm-$SLURM_JOB_ID.err"
+    if [ -r "$log" ]; then
+      detail=$(awk '/^ERROR: Cannot prepare cofactor / { print substr($0, 8, 500); exit }' "$log")
+    fi
+    update_status "$step" Error "$detail"
     exit $exit_code
   fi
   }

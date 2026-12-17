@@ -714,7 +714,7 @@ const calculateProgress = async (steps?: IBilboMDSteps): Promise<number> => {
   return Math.round((completedSteps / totalSteps) * 100)
 }
 
-// A status.txt line is "<step>: <status> [<started> [<completed>]]", with the
+// A status.txt line is "<step>: <status> [<started> [<completed> [<error>]]]", with the
 // times in seconds since the epoch as recorded by the Slurm script. Scripts
 // generated before the times were added write only "<step>: <status>".
 const parseStatusLine = (
@@ -723,7 +723,7 @@ const parseStatusLine = (
   const separator = line.indexOf(':')
   if (separator === -1) return null
   const step = line.slice(0, separator).trim()
-  const [status, started, completed] = line
+  const [status, started, completed, ...detail] = line
     .slice(separator + 1)
     .trim()
     .split(/\s+/)
@@ -737,7 +737,7 @@ const parseStatusLine = (
     step,
     status: {
       status: status as StepStatusEnum,
-      message: status,
+      message: status === 'Error' && detail.length ? detail.join(' ') : status,
       ...(started_at && { started_at }),
       ...(completed_at && { completed_at }),
       ...(started_at &&

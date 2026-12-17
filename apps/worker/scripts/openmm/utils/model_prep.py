@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
 import urllib.request
-import urllib.error
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from io import StringIO
@@ -344,22 +344,31 @@ def _has_metal_atoms(residue) -> bool:
     )
 
 
+def _cofactor_error(name: str, reason: str, exc: Exception) -> RuntimeError:
+    # GAFF2 errors can append the entire SDF. The worker reads one stderr line.
+    detail = str(exc).strip().split("\n", 1)[0][:300] or type(exc).__name__
+    message = f"Cannot prepare cofactor {name}: {reason} ({detail})."
+    logger.error(message)
+    return RuntimeError(message)
+
+
 def _find_organic_ligand_sdfs(input_dir: str, unknown_resnames: list[str]) -> dict[str, str]:
     found = {}
     for name in unknown_resnames:
         path = os.path.join(input_dir, f"{name}.sdf")
-        if os.path.exists(path):
-            found[name] = path
-        else:
+        if not os.path.exists(path):
             url = f"https://files.rcsb.org/ligands/download/{name}_ideal.sdf"
             logger.info(f"  No SDF for {name}, attempting download from RCSB...")
             try:
-                urllib.request.urlretrieve(url, path)
+                # Interrupted downloads must not look like a local SDF on retry.
+                with tempfile.TemporaryDirectory(dir=input_dir) as tmp:
+                    download = os.path.join(tmp, "ligand.sdf")
+                    urllib.request.urlretrieve(url, download)
+                    os.replace(download, path)
                 logger.info(f"  Downloaded {name}.sdf from RCSB.")
-                found[name] = path
-            except urllib.error.URLError as e:
-                logger.warning(f"  Could not download {name}.sdf from RCSB ({e}). "
-                               f"Residue will be removed.")
+            except Exception as exc:
+                raise _cofactor_error(name, f"failed to download {name}.sdf from RCSB", exc) from exc
+        found[name] = path
     return found
 
 
@@ -389,12 +398,12 @@ def _register_gaff_generator(forcefield: ForceField, sdf_map: dict[str, str]) ->
     Templates are renamed from their canonical SMILES to the PDB residue name so that
     ForceField.addHydrogens() and createSystem() can find them by name.
     """
-    from openmmforcefields.generators import GAFFTemplateGenerator
-    from lxml import etree
-
     gaff_resnames: set[str] = set()
     for resname, sdf_path in sdf_map.items():
         try:
+            from openmmforcefields.generators import GAFFTemplateGenerator
+            from lxml import etree
+
             mol = _load_sdf_molecule(sdf_path)
             mol.name = resname
             logger.info(f"  Loaded {resname} from {sdf_path} ({mol.n_atoms} atoms)")
@@ -416,8 +425,9 @@ def _register_gaff_generator(forcefield: ForceField, sdf_map: dict[str, str]) ->
             forcefield.loadFile(StringIO(ffxml_renamed))
             gaff_resnames.add(resname)
             logger.info(f"  GAFF2 template for {resname} loaded (Gasteiger charges)")
-        except Exception as e:
-            logger.warning(f"  Could not parameterize {resname}: {e}")
+        except Exception as exc:
+            reason = f"GAFF2 parameterization failed for {resname}.sdf"
+            raise _cofactor_error(resname, reason, exc) from None
 
     if gaff_resnames:
         logger.info(f"GAFF2 templates ready for: {sorted(gaff_resnames)}")
@@ -631,8 +641,6 @@ def register_ligand_templates_for_topology(
 
     logger.info(f"Unknown organic residues detected: {sorted(unknown_organic_resnames)}")
     sdf_map = _find_organic_ligand_sdfs(input_dir, unknown_organic_resnames)
-    if not sdf_map:
-        return set(), {}
     return _register_gaff_generator(forcefield, sdf_map), sdf_map
 
 
@@ -901,8 +909,7 @@ def prepare_modeller(
     # of DNA/RNA chains. Strip them before addHydrogens() to avoid template mismatch.
     _remove_5prime_terminal_phosphates(modeller)
 
-    # Identify unknown residues that are organic (no metals) and have an SDF file,
-    # then register a GAFF2 template generator for them before deletion runs.
+    # Organic cofactors must have a template before unsupported metals are removed.
     gaff_resnames, sdf_map = register_ligand_templates_for_topology(
         modeller.topology,
         forcefield,

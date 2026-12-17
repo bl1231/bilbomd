@@ -121,8 +121,7 @@ const buildOpenMMConfigForJob = async (
   if (hasCarbohydrates) {
     logger.info(
       `Glycoprotein detected in ${pdbFile} — activating GLYCAM force field ` +
-        `(amber14/GLYCAM_06j-1.xml). Unsupported cofactors (FAD, HEM, PCA, etc.) ` +
-        `will be stripped before MD.`
+        `(amber14/GLYCAM_06j-1.xml).`
     )
   }
   if (hasCharmm36Residues && !hasCarbohydrates) {
@@ -535,6 +534,7 @@ const runOmmMD = async (
 
     logger.info(`[md] launching rg=${rg} on GPU ${assignedGpu}`)
 
+    let cofactorError: string | undefined
     const result = await runPythonStep(scriptPath, configYamlPath, {
       cwd: opts?.cwd,
       pythonBin: opts?.pythonBin ?? config.openmmPythonBin,
@@ -549,11 +549,15 @@ const runOmmMD = async (
         if (line.includes(MD_UNSTABLE_MARKER)) {
           unstableRgs.add(rg)
         }
+        if (line.startsWith('ERROR: Cannot prepare cofactor ')) {
+          cofactorError = line.slice('ERROR: '.length).trim()
+        }
         logger.error(`[md rg=${rg} GPU=${assignedGpu}][stderr] ${line}`)
       }
     })
 
     if (result.code !== 0) {
+      if (cofactorError) throw new Error(cofactorError)
       if (unstableRgs.has(rg)) {
         throw new Error(
           `md.py (rg=${rg}, GPU=${assignedGpu}) became numerically unstable (NaN coordinates)`

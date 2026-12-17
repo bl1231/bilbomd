@@ -115,3 +115,17 @@ def test_update_status_keeps_the_start_time_on_error(filename, tmp_path):
     assert int(started) <= int(completed)
     # A step that fails without ever reporting Running still gets both times
     assert re.fullmatch(r"pae: Error \d+ \d+", lines[0])
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_openmm_includes_cofactor_failure_in_step_status(tmp_path):
+    module = _load("gen-openmm-slurm-file.py")
+    detail = "Cannot prepare cofactor FAD: GAFF2 parameterization failed"
+    (tmp_path / "slurm-123.err").write_text(f"WARNING: unrelated\nERROR: {detail}\nTraceback...\n")
+    lines = _run_updates(module, tmp_path, [
+        f'WORKDIR="{tmp_path}"',
+        "SLURM_JOB_ID=123",
+        "update_status minimize Running",
+        "(check_exit_code 1 minimize) || test $? = 1",
+    ])
+    assert re.fullmatch(r"minimize: Error \d+ \d+ " + re.escape(detail), lines[2])

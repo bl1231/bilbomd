@@ -291,6 +291,19 @@ describe('runOmmMD failure reporting', () => {
     )
   })
 
+  it('includes the failed cofactor and cause in the job error', async () => {
+    await setupRgs([20])
+    const message = 'Cannot prepare cofactor FAD: GAFF2 parameterization failed'
+    runPythonStep.mockImplementation(
+      async (_script: string, _cfg: string, opts: StepOpts) => {
+        opts.onStderrLine(`ERROR: ${message}`)
+        opts.onStderrLine('ERROR: MD failed for Rg=20')
+        return { code: 1, signal: null }
+      }
+    )
+    expect(await runAndCatch()).toContain(message)
+  })
+
   it('keeps the generic message when no run reported NaN', async () => {
     await setupRgs([20, 40])
     failRgs([], [40])

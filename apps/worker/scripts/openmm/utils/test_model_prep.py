@@ -1,4 +1,4 @@
-"""Tests for GLYCAM helpers in model_prep.py.
+"""Tests for cofactor and GLYCAM helpers in model_prep.py.
 
 These require the OpenMM stack (openmm, pdbfixer) and the GLYCAM force field, so
 they run in the worker's `openmm` conda environment (e.g. `pnpm -F @bilbomd/worker
@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest.mock import Mock
+from urllib.error import URLError
 
 import pytest
 
@@ -20,14 +22,68 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 pytest.importorskip("openmm")
 
 from openmm import Vec3
-from openmm.app import Element, ForceField, Topology
+from openmm.app import Element, ForceField, Modeller, Topology
 from openmm.unit import angstroms
 
+from utils import model_prep
 from utils.model_prep import (  # noqa: E402
     _add_glycam_sugar_intra_bonds,
     _is_glycam_name,
     _repair_glycam_glycosidic_bonds,
 )
+
+
+class TestCofactorPreparation:
+    def test_interrupted_download_fails_and_can_be_retried(self, tmp_path, monkeypatch):
+        def interrupt(url, path):
+            Path(path).write_text("partial")
+            raise URLError("offline")
+
+        monkeypatch.setattr(model_prep.urllib.request, "urlretrieve", interrupt)
+        with pytest.raises(RuntimeError, match="Cannot prepare cofactor FAD: .*RCSB.*offline"):
+            model_prep._find_organic_ligand_sdfs(str(tmp_path), ["FAD"])
+
+        sdf = tmp_path / "FAD.sdf"
+        assert not sdf.exists()
+        download = Mock(side_effect=lambda url, path: Path(path).write_text("complete"))
+        monkeypatch.setattr(model_prep.urllib.request, "urlretrieve", download)
+        for _ in range(2):  # A later step should reuse the downloaded file.
+            assert model_prep._find_organic_ligand_sdfs(str(tmp_path), ["FAD"]) == {"FAD": str(sdf)}
+        download.assert_called_once()
+        assert sdf.read_text() == "complete"
+
+    def test_gaff_failure_stops_preparation_with_the_residue_name(self, tmp_path, monkeypatch):
+        top = Topology()
+        fad = top.addResidue("FAD", top.addChain())
+        top.addAtom("C1", Element.getBySymbol("C"), fad)
+        (tmp_path / "FAD.sdf").touch()
+        monkeypatch.setattr(model_prep, "_load_sdf_molecule", Mock(return_value=Mock(n_atoms=86)))
+        generator = Mock()
+        generator.return_value.generate_residue_template.side_effect = ValueError(
+            "atom typing failed\ninput: full SDF"
+        )
+        monkeypatch.setattr("openmmforcefields.generators.GAFFTemplateGenerator", generator)
+
+        with pytest.raises(RuntimeError, match="Cannot prepare cofactor FAD: GAFF2.*atom typing failed") as error:
+            model_prep.register_ligand_templates_for_topology(top, ForceField(), str(tmp_path))
+        assert "full SDF" not in str(error.value)
+
+    def test_heme_is_removed_without_looking_up_an_sdf(self, tmp_path, monkeypatch):
+        top = Topology()
+        chain = top.addChain()
+        top.addAtom("CA", Element.getBySymbol("C"), top.addResidue("ALA", chain))
+        heme = top.addResidue("HEM", chain)
+        top.addAtom("C1", Element.getBySymbol("C"), heme)
+        top.addAtom("FE", Element.getBySymbol("Fe"), heme)
+        modeller = Modeller(top, [Vec3(i, 0, 0) for i in range(3)] * angstroms)
+        forcefield = ForceField()
+        download = Mock()
+        monkeypatch.setattr(model_prep.urllib.request, "urlretrieve", download)
+
+        assert model_prep.register_ligand_templates_for_topology(top, forcefield, str(tmp_path)) == (set(), {})
+        download.assert_not_called()
+        model_prep._remove_unknown_residues(modeller, forcefield)
+        assert [res.name for res in modeller.topology.residues()] == ["ALA"]
 
 
 # ---------------------------------------------------------------------------
