@@ -72,12 +72,14 @@ def check_ligand_links(cif: dict, ligand_names: set[str]) -> None:
             return column[i] if i < len(column) and column[i] not in (".", "?") else None
 
         # MMCIFParser writes the label residue name and author numbering.
+        symmetry = field(f"{partner}_symmetry") or "1_555"
         return (
             field(f"{partner}_label_comp_id") or field(f"{partner}_auth_comp_id"),
             field(f"{partner}_auth_asym_id") or field(f"{partner}_label_asym_id"),
             field(f"{partner}_auth_seq_id") or field(f"{partner}_label_seq_id"),
             field(f"pdbx_{partner}_PDB_ins_code"),
             field(f"{partner}_label_asym_id"),
+            symmetry.strip().replace("_", "").lstrip("0"),
         )
 
     for i, kind in enumerate(as_list(cif.get("_struct_conn.conn_type_id", []))):

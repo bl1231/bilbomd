@@ -1,10 +1,11 @@
 """Offline OpenMM ligand preparation. Generate SDFs in the job directory for each test."""
 
-from io import StringIO
-from pathlib import Path
 import runpy
 import subprocess
 import sys
+from collections import Counter
+from io import StringIO
+from pathlib import Path
 
 import pytest
 
@@ -18,8 +19,12 @@ from openmm.unit import angstroms
 from rdkit import Chem
 from rdkit.Chem import AllChem
 
-from utils.local_ligands import LigandError, local_ligand_files
-from utils.model_prep import prepare_modeller, register_ligand_templates_for_topology
+from utils.local_ligands import (
+    LigandError, OfflinePDBFixer, detach_ligands, local_ligand_files, prepare_ligand_bonds,
+)
+from utils.model_prep import (
+    _load_sdf_molecule, load_restart_modeller, prepare_modeller, register_ligand_templates_for_topology,
+)
 
 HERE = Path(__file__).parent
 FORCEFIELD = ["amber19-all.xml", "implicit/gbn2.xml"]
@@ -172,8 +177,103 @@ def test_missing_ligand_and_covalent_links_fail(tmp_path):
         prepare(tmp_path, link + pdb, ["LIG"])
     # A contact at C-O bond distance when connectivity records are absent.
     near_ca = pdb[:30] + "  10.999  14.794  12.359" + pdb[54:]
-    with pytest.raises(LigandError, match="Possible covalent link"):
+    with pytest.raises(LigandError, match="Close contact.*LIG B:10 O0.*GLY A:2 CA.*relax"):
         prepare(tmp_path, near_ca, ["LIG"])
+
+
+@pytest.mark.parametrize("sym1,sym2", [("1555", "2555"), ("1555", "1655"), ("", "2555")])
+def test_link_to_symmetry_copy_is_external(tmp_path, sym1, sym2):
+    pdb = without_bonds(ligand(tmp_path))
+    link = "LINK         O0  LIG B  10                 C1  LIG B  10 ".ljust(59)
+    fixer = OfflinePDBFixer(pdbfile=StringIO(PEPTIDE + pdb))
+    with pytest.raises(LigandError, match="Covalently bound ligand LIG"):
+        detach_ligands(fixer, {"LIG"}, f"{link}{sym1:>6} {sym2:>6}\n{pdb}")
+    # A missing identity operator is equivalent to 1555.
+    detach_ligands(fixer, {"LIG"}, f"{link}{'':>6} {'1555':>6}\n{pdb}")
+
+
+@pytest.mark.parametrize("name", ["GDP", "LIG"])
+def test_charmm36_rejected_before_native_template_or_gaff_lookup(tmp_path, name):
+    inputs = {"dir": str(tmp_path), "ligands": [entry(name)], "forcefield": ["charmm36_2024.xml"]}
+    with pytest.raises(LigandError, match="CHARMM36.*GAFF2.*1-4 scaling"):
+        local_ligand_files(inputs)
+    assert local_ligand_files({**inputs, "ligands": []}) == {}
+
+
+@pytest.mark.parametrize("glycam", [False, True])
+def test_repair_sees_ligand_as_fixed_atoms_and_reports_a_rebuilt_clash(tmp_path, monkeypatch, glycam):
+    pose = without_bonds(ligand(tmp_path))
+    path = tmp_path / "input.pdb"
+    # Change GLY to ALA to force PDBFixer to rebuild the missing CB.
+    path.write_text(PEPTIDE.replace("GLY A   1", "ALA A   1") + pose)
+    original_repair = OfflinePDBFixer.addMissingAtoms
+    expected = PDBFile(StringIO(pose)).positions.value_in_unit(angstroms)
+
+    def repair_with_clash(fixer):
+        obstacles = [a for a in fixer.topology.atoms() if a.residue.name not in {"ALA", "GLY"}]
+        actual = [fixer.positions[a.index].value_in_unit(angstroms) for a in obstacles]
+        np.testing.assert_allclose(actual, expected)
+        original_repair(fixer)
+        cb = next(a for a in fixer.topology.atoms() if a.name == "CB")
+        # Simulate a repair that still overlaps the pocket despite repulsion.
+        fixer.positions[cb.index] = PDBFile(StringIO(pose)).positions[0]
+
+    monkeypatch.setattr(OfflinePDBFixer, "addMissingAtoms", repair_with_clash)
+    inputs = {"dir": str(tmp_path), "ligands": [entry()], "has_carbohydrates": glycam}
+    with pytest.raises(LigandError, match="Binding-site clash after repair.*LIG B:10.*ALA A:1 CB"):
+        prepare_modeller(str(path), {"input": inputs}, ForceField(*FORCEFIELD))
+
+
+@pytest.mark.parametrize("name", ["ADE", "GUA", "CYT"])
+def test_ligand_alias_and_restart_hydrogens(tmp_path, name):
+    model = prepare(tmp_path, without_bonds(ligand(tmp_path, name)), [name])
+    (residue,) = [r for r in model.topology.residues() if r.name == name]
+    hydrogen = next(a for a in residue.atoms() if a.element.symbol == "H")
+    hydrogen.name = "HX"
+    inputs = {"dir": str(tmp_path), "ligands": [entry(name)]}
+    path = tmp_path / "restart.pdb"
+
+    def restart():
+        with path.open("w") as out:
+            PDBFile.writeFile(model.topology, model.positions, out, keepIds=True)
+        return load_restart_modeller(str(path), ForceField(*FORCEFIELD), inputs)
+
+    restored = restart()
+    (copy,) = [r for r in restored.topology.residues() if r.name == name]
+    assert [a.name for a in copy.atoms()] == [a.name for a in residue.atoms()]
+    assert len(list(copy.internal_bonds())) == 8
+    model.delete([hydrogen])
+    with pytest.raises(LigandError, match=f"Cannot map {name}.*expected 9 atoms.*got 8"):
+        restart()
+
+
+@pytest.mark.parametrize("smiles", ["OC(c1ccccc1)C1CCCCC1", "CCN(CC)CCOC(=O)C(O)(c1ccccc1)C1CCCCC1"])
+@pytest.mark.parametrize("conect", [True, False])
+def test_atom_order_cannot_swap_phenyl_and_cyclohexyl_hydrogens(tmp_path, smiles, conect):
+    pdb = ligand(tmp_path, smiles=smiles)
+    molecule = _load_sdf_molecule(str(tmp_path / "LIG.sdf"), strict=True)
+    records = without_bonds(pdb).splitlines(keepends=True)
+    bonds = "".join(l for l in pdb.splitlines(keepends=True) if l.startswith("CONECT")) if conect else ""
+    # ligand() reverses the SDF heavy atoms before assigning the pose names.
+    original = list(reversed(Chem.MolFromSmiles(smiles).GetAtoms()))
+    expected = Counter({f"{a.GetSymbol()}{i}": a.GetTotalNumHs() for i, a in enumerate(original)})
+    rng = np.random.default_rng(42)
+    for _ in range(12):
+        rng.shuffle(records)
+        pose = PDBFile(StringIO("".join(records) + bonds))
+        model = Modeller(pose.topology, pose.positions)
+        (hydrogens,) = prepare_ligand_bonds(model, {"LIG": molecule})
+        assert Counter(parent for _, parent in hydrogens) == expected
+
+
+def test_indistinguishable_carboxyl_oxygens_are_not_assigned_arbitrarily(tmp_path):
+    pdb = ligand(tmp_path, smiles="OC=O")
+    molecule = _load_sdf_molecule(str(tmp_path / "LIG.sdf"), strict=True)
+    pose = PDBFile(StringIO(pdb))
+    model = Modeller(pose.topology, pose.positions)
+    model.positions = np.array([[1.25, 0, 0], [0, 0, 0], [0, 1.25, 0]]) * angstroms
+    with pytest.raises(LigandError, match="ambiguous atom mapping"):
+        prepare_ligand_bonds(model, {"LIG": molecule})
 
 
 @pytest.mark.parametrize("source", ["pdb", "no_conect", "mmcif"])

@@ -9,7 +9,6 @@ from openmm.app import (
     CutoffNonPeriodic,
     DCDReporter,
     ForceField,
-    Modeller,
     PDBFile,
     Simulation,
     StateDataReporter,
@@ -18,7 +17,7 @@ from openmm.unit import angstroms
 from utils.fixed_bodies import apply_fixed_body_constraints
 from utils.logger import get_logger
 from utils.md_errors import is_nan_error, unstable_message
-from utils.model_prep import prepare_restart_ligands
+from utils.model_prep import load_restart_modeller
 from utils.pdb_writer import PositionCapture
 from utils.rg_atoms import select_rg_atom_indices
 from utils.rgyr import RadiusOfGyrationCVForce, RgyrDmaxCapture
@@ -55,11 +54,8 @@ def run_md_for_rg(rg, config_path, gpu_id=None):
 
     # Load heated structure
     input_pdb_file = os.path.join(heat_dir, heated_pdb_file_name)
-    pdb = PDBFile(file=input_pdb_file)
-
     forcefield = ForceField(*config["input"]["forcefield"])
-    modeller = Modeller(pdb.topology, pdb.positions)
-    prepare_restart_ligands(modeller, forcefield, config["input"])
+    modeller = load_restart_modeller(input_pdb_file, forcefield, config["input"])
 
     fixed_bodies_config = config["constraints"]["fixed_bodies"]
     rigid_bodies_configs = config["constraints"]["rigid_bodies"]

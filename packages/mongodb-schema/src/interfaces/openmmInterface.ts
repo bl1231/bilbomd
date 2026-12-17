@@ -1,6 +1,7 @@
 interface IOpenMMLigand {
   resname: string
   sdf_file: string
+  /** Provenance only. Both sources require a local file and disable worker lookups. */
   source: 'user' | 'rcsb'
 }
 

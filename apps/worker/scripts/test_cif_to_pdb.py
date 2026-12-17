@@ -53,6 +53,21 @@ def atom_lines(pdb: Path) -> list[str]:
 
 
 class TestCifToPdb:
+    @pytest.mark.parametrize("first,second", [("1_555", "2_555"), ("1_555", "1_655"), (".", "2_555")])
+    def test_rejects_link_to_symmetry_copy(self, first, second):
+        cif = {
+            "_struct_conn.conn_type_id": ["covale"],
+            "_struct_conn.ptnr1_label_comp_id": ["GDP"],
+            "_struct_conn.ptnr2_label_comp_id": ["GDP"],
+            "_struct_conn.ptnr1_symmetry": [first],
+            "_struct_conn.ptnr2_symmetry": [second],
+        }
+        with pytest.raises(c2p.CifConversionError, match="Covalently bound ligand GDP"):
+            c2p.check_ligand_links(cif, {"GDP"})
+        cif["_struct_conn.ptnr1_symmetry"] = ["?"]
+        cif["_struct_conn.ptnr2_symmetry"] = ["1_555"]
+        c2p.check_ligand_links(cif, {"GDP"})
+
     def test_distinguishes_internal_bonds_from_links_between_ligand_copies(self):
         cif = {
             "_struct_conn.conn_type_id": ["covale"],

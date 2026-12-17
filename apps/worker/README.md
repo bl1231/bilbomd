@@ -20,7 +20,11 @@ input:
 
 `source` records where the SDF came from. Both `user` and `rcsb` require an existing file in the job directory. The worker disables RCSB lookups, including PDBFixer lookups, whenever the list is present. An empty list requests offline preparation without organic ligands. Omit the key to retain legacy resolution for queued jobs.
 
-The worker matches each bound pose to the SDF by element and connectivity. It uses the coordinates in the structure to infer missing connectivity and keeps the heavy atoms in their input positions during preparation. A missing or mismatched ligand, failed parameterization or covalent link to another residue stops the job. When connection records are absent, a close contact within the sum of the two covalent radii plus 0.15 Å is treated as a possible covalent link.
+Submission should uppercase `resname` and reject nonempty ligand lists when the selected force field is CHARMM36. GAFF2 uses different 1–4 scaling, and substituting a built-in template by name can change the SDF's protonation or charge. The worker rejects that combination even when CHARMM36 has a template for the residue.
+
+The worker compares the bound pose with the SDF by element and connectivity. For multiple possible mappings it groups chemically equivalent atoms, uses SDF bond orders and observed bond lengths to distinguish assignments, and checks hydrogen attachments on restart. Unresolved ambiguity stops the job.
+
+Explicit links to another residue or symmetry copy are unsupported. A heavy-atom contact closer than the sum of the covalent radii plus 0.15 Å triggers a separate warning about a possible missed link or clash and stops preparation. PDBFixer treats ligand heavy atoms as fixed obstacles during repair. A remaining binding-site clash below 1.5 Å stops the job before minimization.
 
 ## Docker images
 

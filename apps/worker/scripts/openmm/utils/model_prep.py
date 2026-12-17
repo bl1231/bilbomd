@@ -30,9 +30,13 @@ from utils.logger import get_logger
 from utils.local_ligands import (
     LigandError,
     OfflinePDBFixer,
+    check_ligand_contacts,
     detach_ligands,
     local_ligand_files,
+    mask_ligand_names,
     prepare_ligand_bonds,
+    repair_missing_atoms,
+    restore_ligand_names,
 )
 
 if TYPE_CHECKING:
@@ -653,6 +657,12 @@ def register_ligand_templates_for_topology(
         and not _has_metal_atoms(res)
     }
     if local_files is not None:
+        conflicts = local_files.keys() & known_templates
+        if conflicts:
+            raise LigandError(
+                f"Declared ligand(s) {', '.join(sorted(conflicts))} conflict with built-in "
+                "force field templates. The supplied SDF cannot be replaced by name."
+            )
         unexpected = unknown - local_files.keys()
         if unexpected:
             raise LigandError(f"Missing local ligand definition for {', '.join(sorted(unexpected))}.")
@@ -668,12 +678,21 @@ def register_ligand_templates_for_topology(
     return _register_gaff_generator(forcefield, sdf_map)
 
 
-def prepare_restart_ligands(modeller: Modeller, forcefield: ForceField, inputs: dict) -> None:
+def load_restart_modeller(pdb_path: str, forcefield: ForceField, inputs: dict) -> Modeller:
     """Restore the SDF topology without reordering the atoms in the restart state."""
     files = local_ligand_files(inputs)
+    if files:
+        with open(pdb_path, encoding="utf-8") as stream:
+            masked, originals = mask_ligand_names(stream.read(), set(files))
+        pdb = PDBFile(StringIO(masked))
+        restore_ligand_names(pdb.topology, originals)
+    else:
+        pdb = PDBFile(file=pdb_path)
+    modeller = Modeller(pdb.topology, pdb.positions)
     molecules = register_ligand_templates_for_topology(modeller.topology, forcefield, inputs["dir"], files)
     if files:
         prepare_ligand_bonds(modeller, molecules, include_h=True)
+    return modeller
 
 
 # ---------------------------------------------------------------------------
@@ -829,7 +848,9 @@ def prepare_modeller(
 
     files = local_ligand_files(config["input"])
     fixer_type = OfflinePDBFixer if files is not None else PDBFixer
-    fixer = fixer_type(pdbfile=StringIO(_normalize_charmm_nucleic_names(raw_pdb)))
+    masked, originals = mask_ligand_names(raw_pdb, set(files or ()))
+    fixer = fixer_type(pdbfile=StringIO(_normalize_charmm_nucleic_names(masked)))
+    restore_ligand_names(fixer.topology, originals)
     ligands = detach_ligands(fixer, set(files), raw_pdb) if files else None
 
     if has_carbohydrates:
@@ -851,8 +872,7 @@ def prepare_modeller(
                     logger.info(f"  {r.name} → {s}")
                 pre_fixer.nonstandardResidues = truly_nonstandard
                 pre_fixer.replaceNonstandardResidues()
-        pre_fixer.findMissingAtoms()
-        pre_fixer.addMissingAtoms()
+        repair_missing_atoms(pre_fixer, ligands)
         # Add hydrogens while residues still have standard/CCD-recognized names.
         # This is especially important for organic cofactors/ligands (e.g., FAD):
         # GAFF templates are explicit-H, so leaving ligands dehydrogenated here
@@ -915,8 +935,7 @@ def prepare_modeller(
                 logger.info(f" - {residue}")
         else:
             logger.info("No nonstandard residues found.")
-        fixer.findMissingAtoms()
-        fixer.addMissingAtoms()
+        repair_missing_atoms(fixer, ligands)
         fixer.addMissingHydrogens(pH=7.0)
 
     modeller = Modeller(fixer.topology, fixer.positions)
@@ -947,6 +966,7 @@ def prepare_modeller(
     # Organic cofactors must have a template before unsupported metals are removed.
     if ligands is not None:
         modeller.add(ligands.topology, ligands.positions)
+        check_ligand_contacts(modeller, set(files), after_repair=True)
     molecules = register_ligand_templates_for_topology(
         modeller.topology, forcefield, config["input"]["dir"], files
     )
