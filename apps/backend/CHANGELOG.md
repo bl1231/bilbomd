@@ -1,5 +1,20 @@
 # @bilbomd/backend
 
+## 3.4.0
+
+### Minor Changes
+
+- bdf5786: Accept ligand SDFs with Classic PDB, Auto and SANS jobs. Validate each ligand against the structure, resolve known cofactors at submission when the site permits RCSB lookups, and preserve local SDFs on resubmission.
+
+### Patch Changes
+
+- 3114d01: Show detected ligands and cofactors on Classic PDB, Auto and SANS forms when enabled. Users can supply one SDF per residue name and reuse or replace saved files on resubmission. The backend reports the site setting and which saved SDFs are available.
+- Updated dependencies [be5f3e4]
+- Updated dependencies [bdf5786]
+  - @bilbomd/mongodb-schema@2.17.1
+  - @bilbomd/bilbomd-types@1.24.0
+  - @bilbomd/md-utils@2.0.4
+
 ## 3.3.1
 
 ### Patch Changes

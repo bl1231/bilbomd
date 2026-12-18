@@ -1,5 +1,11 @@
 # @bilbomd/bilbomd-types
 
+## 1.24.0
+
+### Minor Changes
+
+- bdf5786: Accept ligand SDFs with Classic PDB, Auto and SANS jobs. Validate each ligand against the structure, resolve known cofactors at submission when the site permits RCSB lookups, and preserve local SDFs on resubmission.
+
 ## 1.23.0
 
 ### Minor Changes

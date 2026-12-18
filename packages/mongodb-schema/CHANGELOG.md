@@ -1,5 +1,11 @@
 # @bilbomd/mongodb-schema
 
+## 2.17.1
+
+### Patch Changes
+
+- be5f3e4: Allow OpenMM jobs to declare locally resolved ligands. The worker uses the job's SDF files to restore ligand bonds and hydrogens, skips external lookups, and reports preparation failures on local and NERSC runs.
+
 ## 2.17.0
 
 ### Minor Changes

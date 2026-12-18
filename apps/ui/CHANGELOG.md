@@ -1,5 +1,18 @@
 # @bilbomd/ui
 
+## 2.51.0
+
+### Minor Changes
+
+- 3114d01: Show detected ligands and cofactors on Classic PDB, Auto and SANS forms when enabled. Users can supply one SDF per residue name and reuse or replace saved files on resubmission. The backend reports the site setting and which saved SDFs are available.
+
+### Patch Changes
+
+- Updated dependencies [be5f3e4]
+- Updated dependencies [bdf5786]
+  - @bilbomd/mongodb-schema@2.17.1
+  - @bilbomd/bilbomd-types@1.24.0
+
 ## 2.50.1
 
 ### Patch Changes
