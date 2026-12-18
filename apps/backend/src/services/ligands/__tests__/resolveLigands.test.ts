@@ -85,6 +85,39 @@ describe('resolveLigands', () => {
     ).rejects.toThrow(/distinct name/)
     expect(axios.get).not.toHaveBeenCalled()
   })
+  it('checks identical chain and residue numbers in separate PDB segments independently', async () => {
+    const segment = (id: string) =>
+      pose()
+        .split('\n')
+        .map((line) => line.slice(0, 72) + id + line.slice(76))
+        .join('\n')
+    await expect(
+      submit(segment('SEG1') + '\n' + segment('SEG2'), [upload()])
+    ).resolves.toHaveLength(1)
+  })
+  it.each([
+    'CONECT    4    2',
+    'CONECT    2    4',
+    'LINK'.padEnd(17) + 'ALA A   1 '.padEnd(30) + 'GDP B   8 '
+  ])('rejects a covalent attachment before lookup for %s', async (record) => {
+    const protein =
+      'ATOM      4  CA  ALA A   1       1.400   0.000   0.000  1.00  0.00           C'
+    await expect(
+      submit([protein, pose('GDP'), record].join('\n'))
+    ).rejects.toThrow(/Covalently bound ligand GDP/)
+    expect(axios.get).not.toHaveBeenCalled()
+  })
+  it('ignores CONECT and LINK to removed ions', async () => {
+    const magnesium =
+      'HETATM    4 MG    MG A   1       1.400   0.000   0.000  1.00  0.00          MG'
+    const link = 'LINK'.padEnd(17) + ' MG A   1 '.padEnd(30) + 'GDP B   8 '
+    const structure = [magnesium, pose('GDP'), link, 'CONECT    4    2'].join(
+      '\n'
+    )
+    await expect(submit(structure, [upload('GDP.sdf')])).resolves.toHaveLength(
+      1
+    )
+  })
   it('matches complete CONECT data without guessing from distances', async () => {
     const structure =
       pose().replace('2.940', '9.000') +

@@ -60,7 +60,9 @@ const createSANSJob = async (req: Request, res: Response) => {
         const { bilbomd_mode } = req.body
         const email = req.email
 
-        const foundUser = await User.findOne({ email }).exec()
+        const foundUser = await User.findOne({ email })
+          .select('_id username email roles')
+          .exec()
 
         if (!foundUser) {
           res.status(401).json({ message: 'No user found with that email' })
@@ -86,10 +88,10 @@ const createSANSJob = async (req: Request, res: Response) => {
           $inc: { jobCount: 1, [jobTypeField]: 1 }
         })
 
-        // Convert _id to string for DispatchUser compatibility
         const dispatchUser = {
-          ...foundUser,
-          _id: foundUser._id.toString()
+          _id: foundUser._id.toString(),
+          username: foundUser.username,
+          email: foundUser.email
         }
 
         await dispatchBilboMDSANSJob({

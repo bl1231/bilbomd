@@ -3,6 +3,27 @@ import { scanLigandSites } from '../ligandSites.js'
 import { findSharedResidueNumbers } from '../structureFileChecks.js'
 
 describe('scanLigandSites', () => {
+  it('distinguishes internal bonds, coordination and symmetry copies in standalone mmCIF connections', () => {
+    const model = `data_example
+loop_
+_atom_site.group_PDB
+_atom_site.label_comp_id
+_atom_site.auth_seq_id
+HETATM GDP 274
+#
+_struct_conn.conn_type_id covale
+_struct_conn.ptnr1_label_comp_id GDP
+_struct_conn.ptnr2_label_comp_id GDP
+_struct_conn.ptnr1_symmetry ?
+_struct_conn.ptnr2_symmetry 1_555
+`
+    expect(scanLigandSites(model, true).covalent).toBeUndefined()
+    const linked = model.replace('1_555', '2_555')
+    expect(scanLigandSites(linked, true).covalent).toBe('GDP')
+    expect(
+      scanLigandSites(linked.replace('covale', 'metalc'), true).covalent
+    ).toBeUndefined()
+  })
   it('handles numbered atom names in PDB files without element columns', () => {
     const input = 'HETATM    1 C1   LIG A   1       1.400   0.000   0.000'
     expect(scanLigandSites(input, false).ligands[0].atoms[0].element).toBe('C')

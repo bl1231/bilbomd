@@ -87,8 +87,13 @@ const endsLoop = ({ value, quoted }: CifToken) => {
  * Parse the _atom_site loop block from mmCIF text.
  * Returns null if no _atom_site loop is found.
  */
-export const parseCifAtomSite = (text: string): CifAtomSiteParsed | null => {
-  const tokens = tokenizeCif(text)
+export const parseCifAtomSite = (text: string): CifAtomSiteParsed | null =>
+  parseLoop(tokenizeCif(text), '_atom_site.')
+
+const parseLoop = (
+  tokens: CifToken[],
+  prefix: string
+): CifAtomSiteParsed | null => {
   for (let i = 0; i < tokens.length; i++) {
     const tag = tokens[i + 1]
     if (
@@ -96,7 +101,7 @@ export const parseCifAtomSite = (text: string): CifAtomSiteParsed | null => {
       tokens[i].value.toLowerCase() !== 'loop_' ||
       !tag ||
       tag.quoted ||
-      !tag.value.startsWith('_atom_site.')
+      !tag.value.startsWith(prefix)
     ) {
       continue
     }
@@ -106,9 +111,9 @@ export const parseCifAtomSite = (text: string): CifAtomSiteParsed | null => {
     while (
       j < tokens.length &&
       !tokens[j].quoted &&
-      tokens[j].value.startsWith('_atom_site.')
+      tokens[j].value.startsWith(prefix)
     ) {
-      columnNames.push(tokens[j].value.slice('_atom_site.'.length))
+      columnNames.push(tokens[j].value.slice(prefix.length))
       j++
     }
 
@@ -131,6 +136,33 @@ export const parseCifAtomSite = (text: string): CifAtomSiteParsed | null => {
     return { columnNames, dataRows }
   }
   return null
+}
+
+// Read both categories from the same tokens. A single connection can also
+// be written as standalone tag/value pairs instead of a loop.
+export const parseCifStructure = (text: string) => {
+  const tokens = tokenizeCif(text)
+  const atoms = parseLoop(tokens, '_atom_site.')
+  const prefix = '_struct_conn.'
+  const connections = parseLoop(tokens, prefix)
+  if (connections) return { atoms, connections }
+  const columnNames: string[] = []
+  const row: string[] = []
+  for (let i = 0; i + 1 < tokens.length; i++) {
+    const token = tokens[i]
+    if (
+      !token.quoted &&
+      token.value.startsWith(prefix) &&
+      !endsLoop(tokens[i + 1])
+    ) {
+      columnNames.push(token.value.slice(prefix.length))
+      row.push(tokens[++i].value)
+    }
+  }
+  return {
+    atoms,
+    connections: { columnNames, dataRows: row.length ? [row] : [] }
+  }
 }
 
 /**

@@ -133,19 +133,8 @@ export const METAL_COFACTORS = new Set<string>([
   'HEB'
 ])
 
-export const SUPPORTED_PDB_RESIDUES = new Set<string>([
-  ...PROTEIN_RESIDUES,
-  ...DNA_RESIDUES,
-  ...RNA_RESIDUES,
-  // Nucleotide aliases recognised by pdb_utils (post-rename CHARMM names)
-  'ADE',
-  'CYT',
-  'GUA',
-  'THY',
-  ...CARBOHYDRATE_RESIDUES,
-  // Cofactors handled before OpenMM MD — allowed through validation
-  ...GAFF_COFACTORS,
-  ...METAL_COFACTORS,
+// Removed before OpenMM interprets ligand connectivity.
+export const WATER_AND_IONS = new Set<string>([
   // Water — removed by pdb2crd.py, not an error
   'HOH',
   // Common ions — passed through or stripped without error
@@ -186,4 +175,20 @@ export const SUPPORTED_PDB_RESIDUES = new Set<string>([
   'PO4',
   'NO3',
   'CN'
+])
+
+export const SUPPORTED_PDB_RESIDUES = new Set<string>([
+  ...PROTEIN_RESIDUES,
+  ...DNA_RESIDUES,
+  ...RNA_RESIDUES,
+  // Nucleotide aliases recognised by pdb_utils (post-rename CHARMM names)
+  'ADE',
+  'CYT',
+  'GUA',
+  'THY',
+  ...CARBOHYDRATE_RESIDUES,
+  // Cofactors handled before OpenMM MD — allowed through validation
+  ...GAFF_COFACTORS,
+  ...METAL_COFACTORS,
+  ...WATER_AND_IONS
 ])

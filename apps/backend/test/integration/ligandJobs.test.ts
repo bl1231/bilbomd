@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, test, expect, vi } from 'vitest'
 import request from 'supertest'
+import jwt from 'jsonwebtoken'
 import path from 'node:path'
 import fs from 'fs-extra'
 import { Job } from '@bilbomd/mongodb-schema'
@@ -117,6 +118,21 @@ const checkSaved = async (response: request.Response, content = sdf) => {
 }
 
 describe('multipart ligand submission', () => {
+  test('saves the signed-in owner on the dedicated SANS route', async () => {
+    const owner = { username: 'testuser', email: 'testuser@example.com' }
+    const accessToken = jwt.sign(
+      { UserInfo: { ...owner, roles: ['User'] } },
+      process.env.ACCESS_TOKEN_SECRET!,
+      { expiresIn: '15m' }
+    )
+    const res = await fresh('sans', '/api/v1/jobs/bilbomd-sans')
+      .set('Authorization', 'Bearer ' + accessToken)
+      .attach('sdf_files', Buffer.from(sdf), 'LIG.sdf')
+    await checkSaved(res)
+    const job = await Job.findOne({ uuid: res.body.uuid }).lean()
+    expect(job?.user).toMatchObject(owner)
+  })
+
   test('stores an explicit empty list for a ligand-free OpenMM structure', async () => {
     const res = await submission('pdb')
       .attach('dat_file', dat)
@@ -170,6 +186,24 @@ describe('multipart ligand submission', () => {
     expect(job?.openmm_parameters?.ligands).toEqual(meta)
   })
 
+  test('rejects mmCIF covalent links before an Auto submission is saved', async () => {
+    const linked =
+      cif +
+      `loop_
+_struct_conn.conn_type_id
+_struct_conn.ptnr1_label_comp_id
+_struct_conn.ptnr2_label_comp_id
+metalc MG LIG
+covale ALA LIG
+#
+`
+    const res = await submission('auto')
+      .attach('pdb_file', Buffer.from(linked), 'linked.cif')
+      .attach('sdf_files', Buffer.from(sdf), 'LIG.sdf')
+    expect(res.status).toBe(400)
+    expect(res.body.message).toMatch(/Covalently bound ligand LIG/)
+    expect(await Job.countDocuments()).toBe(0)
+  })
   test('does not accept a request-body ligand list in place of files', async () => {
     const res = await fresh().field('ligands', JSON.stringify(meta))
     expect(res.status).toBe(400)

@@ -102,7 +102,7 @@ export const resolveLigands = async ({
 }: LigandSubmission): Promise<IOpenMMLigand[]> => {
   const byName = uploadNames(uploads)
   const text = await fs.readFile(structure.path, 'utf8')
-  const { residues, ligands, ambiguous } = scanLigandSites(
+  const { residues, ligands, ambiguous, covalent } = scanLigandSites(
     text,
     structure.originalname.toLowerCase().endsWith('.cif')
   )
@@ -111,6 +111,13 @@ export const resolveLigands = async ({
       `Residue name ${ambiguous} is also used outside the ligand. Give the ligand a distinct name.`,
       400,
       ambiguous
+    )
+  }
+  if (covalent) {
+    throw new LigandInputError(
+      `Covalently bound ligand ${covalent} is unsupported.`,
+      400,
+      covalent
     )
   }
   const sites = Map.groupBy(ligands, (site) => site.resname)

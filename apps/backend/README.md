@@ -22,7 +22,9 @@ Use a one-to-three-character alphanumeric residue name as the filename stem.
 The server normalizes names to uppercase and accepts up to 10 distinct names.
 Each SDF must contain one connected organic molecule, up to 999 atoms and
 1,000,000 bytes. Its heavy atoms and connectivity must match every copy in
-the PDB or mmCIF. The worker performs the remaining chemistry and GAFF2 checks.
+the PDB or mmCIF. The API rejects covalent attachments recorded in PDB
+`CONECT` or `LINK` records or mmCIF `_struct_conn` entries. The worker
+performs the remaining chemistry and GAFF2 checks.
 
 On resubmission, a new upload replaces the saved SDF for that name. Otherwise
 the server reuses and revalidates the saved file. If no file was supplied or

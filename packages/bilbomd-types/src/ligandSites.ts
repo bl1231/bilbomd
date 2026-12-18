@@ -1,5 +1,9 @@
-import { parseCifAtomSite } from './cifUtils.js'
-import { GAFF_COFACTORS, SUPPORTED_PDB_RESIDUES } from './pdbResidues.js'
+import { parseCifStructure, type CifAtomSiteParsed } from './cifUtils.js'
+import {
+  GAFF_COFACTORS,
+  SUPPORTED_PDB_RESIDUES,
+  WATER_AND_IONS
+} from './pdbResidues.js'
 
 export const MAX_SDF_BYTES = 1_000_000
 export const MAX_LIGANDS = 10
@@ -44,6 +48,37 @@ export const CHARMM36_BACKBONE_RESIDUES = new Set([
   'CYSP'
 ])
 
+const symmetry = (value: string) =>
+  value.trim().replaceAll('_', '').replace(/^0+/, '') || '1555'
+
+// Match cif_to_pdb.py. A covalent record inside a single ligand is fine.
+// Metal coordination and hydrogen bonds do not indicate covalent attachment.
+const cifLinkedNames = ({ columnNames, dataRows }: CifAtomSiteParsed) => {
+  const linked = new Set<string>()
+  const columns = new Map(columnNames.map((name, i) => [name, i]))
+  for (const row of dataRows) {
+    const field = (name: string) => {
+      const value = row[columns.get(name) ?? -1]
+      return !value || value === '?' || value === '.' ? '' : value
+    }
+    if (!/^(covale|disulf)/i.test(field('conn_type_id'))) continue
+    const partner = (p: string) => [
+      field(p + '_label_comp_id') || field(p + '_auth_comp_id'),
+      field(p + '_auth_asym_id') || field(p + '_label_asym_id'),
+      field(p + '_auth_seq_id') || field(p + '_label_seq_id'),
+      field('pdbx_' + p + '_PDB_ins_code'),
+      field(p + '_label_asym_id'),
+      symmetry(field(p + '_symmetry'))
+    ]
+    const a = partner('ptnr1')
+    const b = partner('ptnr2')
+    if (a.every((value, i) => value === b[i])) continue
+    linked.add(a[0])
+    linked.add(b[0])
+  }
+  return linked
+}
+
 /** Scan the same residue names the worker reads. Keep copies separate for SDF checks. */
 export const scanLigandSites = (text: string, isCif: boolean) => {
   const residues = new Set<string>()
@@ -51,7 +86,7 @@ export const scanLigandSites = (text: string, isCif: boolean) => {
   const sites = new Map<string, LigandSite>()
   const alternates = new Map<string, { index: number; serial: string }>()
   const serials = new Map<string, { site: LigandSite; index: number }>()
-  const links: string[] = []
+  let linked = new Set<string>()
 
   const add = (
     resname: string,
@@ -98,7 +133,8 @@ export const scanLigandSites = (text: string, isCif: boolean) => {
   }
 
   if (isCif) {
-    const parsed = parseCifAtomSite(text)
+    const { atoms: parsed, connections } = parseCifStructure(text)
+    linked = cifLinkedNames(connections)
     if (parsed) {
       const columns = new Map(parsed.columnNames.map((name, i) => [name, i]))
       for (const row of parsed.dataRows) {
@@ -125,17 +161,32 @@ export const scanLigandSites = (text: string, isCif: boolean) => {
       }
     }
   } else {
+    const links: string[] = []
+    const retained = new Set<string>()
+    const residueBySerial = new Map<string, string>()
     for (const line of text.split(/\r?\n/)) {
-      if (line.startsWith('CONECT')) links.push(line)
+      if (line.startsWith('CONECT') || line.startsWith('LINK  '))
+        links.push(line)
       if (!line.startsWith('ATOM  ') && !line.startsWith('HETATM')) continue
+      const name = line.slice(17, 20).trim()
+      const serial = line.slice(6, 11).trim()
+      const segment = line.slice(72, 76).trim()
+      const id = line.slice(17, 27)
+      if (!WATER_AND_IONS.has(name)) {
+        retained.add(id)
+        residueBySerial.set(serial, id + segment)
+      }
       const atom = line.slice(12, 16)
       const element =
         line.slice(76, 78).trim() || atom.slice(0, 2).replace(/[^A-Za-z]/g, '')
       add(
-        line.slice(17, 20).trim(),
+        name,
         line.startsWith('HETATM'),
-        line.slice(21, 22) + ':' + line.slice(22, 27).trim(),
-        line.slice(6, 11).trim(),
+        line.slice(21, 22) +
+          ':' +
+          line.slice(22, 27).trim() +
+          (segment ? ' (' + segment + ')' : ''),
+        serial,
         line.slice(16, 17).trim(),
         {
           name: atom.trim(),
@@ -146,14 +197,40 @@ export const scanLigandSites = (text: string, isCif: boolean) => {
         }
       )
     }
-    // CONECT is often reciprocal. Repeated targets can also encode bond order.
+    // Ignore links to waters and ions stripped by prep_pdb.py, such as Mg
+    // coordination of GDP. Check both endpoints for one-way CONECT records.
+    const recordLink = (a: string, b: string) => {
+      linked.add(a.slice(0, 3).trim())
+      linked.add(b.slice(0, 3).trim())
+    }
     const seen = new Set<string>()
     for (const line of links) {
-      const from = serials.get(line.slice(6, 11).trim())
-      if (!from) continue
+      if (line.startsWith('LINK  ')) {
+        const a = line.slice(17, 27)
+        const b = line.slice(47, 57)
+        if (!retained.has(a) || !retained.has(b)) continue
+        if (
+          a !== b ||
+          symmetry(line.slice(59, 65)) !== symmetry(line.slice(66, 72))
+        )
+          recordLink(a, b)
+        continue
+      }
+      const serial = line.slice(6, 11).trim()
+      const a = residueBySerial.get(serial)
+      const from = serials.get(serial)
+      if (!a) continue
       for (let i = 11; i < Math.min(line.length, 31); i += 5) {
-        const to = serials.get(line.slice(i, i + 5).trim())
-        if (!to || from.site !== to.site) continue
+        const target = line.slice(i, i + 5).trim()
+        const b = residueBySerial.get(target)
+        if (!b) continue
+        if (a !== b) {
+          recordLink(a, b)
+          continue
+        }
+        // Repeated targets may encode bond order. Count each heavy edge once.
+        const to = serials.get(target)
+        if (!from || !to || from.site !== to.site) continue
         const low = Math.min(from.index, to.index)
         const high = Math.max(from.index, to.index)
         const key =
@@ -179,5 +256,6 @@ export const scanLigandSites = (text: string, isCif: boolean) => {
   const ambiguous = ligands.find((site) =>
     nonLigandNames.has(site.resname)
   )?.resname
-  return { residues, ligands, ambiguous }
+  const covalent = ligands.find((site) => linked.has(site.resname))?.resname
+  return { residues, ligands, ambiguous, covalent }
 }
