@@ -1,3 +1,5 @@
+import { prepareSubmissionInputs } from './utils/submissionInputs.js'
+import { MAX_LIGANDS } from '@bilbomd/bilbomd-types'
 import mongoose from 'mongoose'
 import { logger } from '../../middleware/loggers.js'
 import {
@@ -12,12 +14,12 @@ import { Request, Response } from 'express'
 import { handleBilboMDClassicPDB } from './handleBilboMDClassicPDB.js'
 import { handleBilboMDClassicCRD } from './handleBilboMDClassicCRD.js'
 import { handleBilboMDAutoJob } from './handleBilboMDAutoJob.js'
+import { handleBilboMDSANSJob } from './handleBilboMDSANSJob.js'
 import { handleBilboMDScoperJob } from './handleBilboMDScoperJob.js'
 import { handleBilboMDAlphaFoldJob } from './handleBilboMDAlphaFoldJob.js'
 import { handleBilboMDOpenFoldJob } from './handleBilboMDOpenFoldJob.js'
 import { handleBilboMDBioEmuJob } from './handleBilboMDBioEmuJob.js'
 import applyExampleDataIfRequested from './utils/exampleData.js'
-import { prepareResubmission } from './utils/resubmission.js'
 import { hashClientIp } from '../public/utils/hashClientIp.js'
 import { clientIp } from '../../middleware/clientIp.js'
 import { recordUsageEvent } from '../../services/usageEvents.js'
@@ -47,13 +49,14 @@ const createNewJob = async (req: Request, res: Response) => {
     await fs.mkdir(jobDir, { recursive: true })
     logger.info(`Created directory: ${jobDir}`)
 
-    const upload = createUpload({ destination: jobDir })
+    const upload = createUpload({ destination: jobDir, allowSdfs: true })
 
     upload.fields([
       { name: 'bilbomd_mode', maxCount: 1 },
       { name: 'md_engine', maxCount: 1 },
       { name: 'psf_file', maxCount: 1 },
       { name: 'pdb_file', maxCount: 1 },
+      { name: 'sdf_files', maxCount: MAX_LIGANDS },
       { name: 'crd_file', maxCount: 1 },
       { name: 'dat_file', maxCount: 1 },
       { name: 'pae_file', maxCount: 1 },
@@ -94,6 +97,14 @@ const createNewJob = async (req: Request, res: Response) => {
           return
         }
 
+        const ligands = await prepareSubmissionInputs(
+          req,
+          res,
+          jobDir,
+          foundUser
+        )
+        if (!ligands) return
+
         // Update jobCount and jobTypes
         const jobTypeField = `jobTypes.${bilbomd_mode}`
         await User.findByIdAndUpdate(foundUser._id, {
@@ -101,6 +112,7 @@ const createNewJob = async (req: Request, res: Response) => {
         })
 
         await dispatchBilboMDJob({
+          ligands,
           req,
           res,
           bilbomd_mode,
@@ -159,13 +171,14 @@ const createPublicJob = async (req: Request, res: Response) => {
     await fs.mkdir(jobDir, { recursive: true })
     logger.info(`Created directory: ${jobDir}`)
 
-    const upload = createUpload({ destination: jobDir })
+    const upload = createUpload({ destination: jobDir, allowSdfs: true })
 
     upload.fields([
       { name: 'bilbomd_mode', maxCount: 1 },
       { name: 'md_engine', maxCount: 1 },
       { name: 'psf_file', maxCount: 1 },
       { name: 'pdb_file', maxCount: 1 },
+      { name: 'sdf_files', maxCount: MAX_LIGANDS },
       { name: 'crd_file', maxCount: 1 },
       { name: 'dat_file', maxCount: 1 },
       { name: 'pae_file', maxCount: 1 },
@@ -234,7 +247,11 @@ const createPublicJob = async (req: Request, res: Response) => {
           })
         }
 
+        const ligands = await prepareSubmissionInputs(req, res, jobDir)
+        if (!ligands) return
+
         await dispatchBilboMDJob({
+          ligands,
           req,
           res,
           bilbomd_mode,
@@ -283,9 +300,6 @@ const createPublicJob = async (req: Request, res: Response) => {
   }
 }
 
-// Only these pipelines have a resubmit form
-const RESUBMITTABLE_MODES = ['pdb', 'crd_psf', 'auto']
-
 const dispatchBilboMDJob = async (ctx: BilboMDDispatchContext) => {
   const {
     req,
@@ -300,20 +314,9 @@ const dispatchBilboMDJob = async (ctx: BilboMDDispatchContext) => {
 
   logger.info(`Starting BilboMDJob mode: ${bilbomd_mode} (${accessMode})`)
 
-  if (RESUBMITTABLE_MODES.includes(bilbomd_mode)) {
-    const resubmission = await prepareResubmission(
-      req,
-      user,
-      path.join(uploadFolder, UUID)
-    )
-    if (!resubmission.ok) {
-      res.status(resubmission.status).json({ message: resubmission.message })
-      return
-    }
-  }
-
   if (bilbomd_mode === 'pdb') {
     await handleBilboMDClassicPDB(req, res, user, UUID, {
+      ligands: ctx.ligands,
       accessMode,
       publicId,
       client_ip_hash // Pass it
@@ -326,10 +329,23 @@ const dispatchBilboMDJob = async (ctx: BilboMDDispatchContext) => {
     })
   } else if (bilbomd_mode === 'auto') {
     await handleBilboMDAutoJob(req, res, user, UUID, {
+      ligands: ctx.ligands,
       accessMode,
       publicId,
       client_ip_hash
     })
+  } else if (bilbomd_mode === 'sans') {
+    await handleBilboMDSANSJob(
+      req,
+      res,
+      user && {
+        _id: user._id.toString(),
+        username: user.username,
+        email: user.email
+      },
+      UUID,
+      ctx
+    )
   } else if (bilbomd_mode === 'scoper') {
     await handleBilboMDScoperJob(req, res, user, UUID, {
       accessMode,

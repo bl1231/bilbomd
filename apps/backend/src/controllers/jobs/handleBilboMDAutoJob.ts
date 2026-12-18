@@ -4,6 +4,7 @@ import { queueJob } from '../../queues/bilbomd.js'
 import {
   BilboMdAutoJob,
   IBilboMDAutoJob,
+  IOpenMMLigand,
   IBilboMDSteps,
   JobStatus,
   StepStatus,
@@ -32,6 +33,7 @@ const handleBilboMDAutoJob = async (
   user: IUser | undefined,
   UUID: string,
   ctx: {
+    ligands?: IOpenMMLigand[]
     accessMode: 'user' | 'anonymous'
     publicId?: string
     client_ip_hash?: string
@@ -102,7 +104,10 @@ const handleBilboMDAutoJob = async (
 
     // Validate
     try {
-      await autoJobSchema.validate(jobPayload, { abortEarly: false })
+      await autoJobSchema.validate(jobPayload, {
+        abortEarly: false,
+        context: { ligandNames: new Set(ctx.ligands?.map((l) => l.resname)) }
+      })
     } catch (validationErr) {
       if (validationErr instanceof ValidationError) {
         logger.warn('Auto job payload validation failed', validationErr)
@@ -167,11 +172,14 @@ const handleBilboMDAutoJob = async (
       steps: stepsInit,
       md_engine,
       ...(md_engine === 'OpenMM' && {
-        openmm_parameters: buildOpenMMParameters({
-          ...req.body,
-          rg_min: autorgResults.rg_min,
-          rg_max: autorgResults.rg_max
-        })
+        openmm_parameters: {
+          ...buildOpenMMParameters({
+            ...req.body,
+            rg_min: autorgResults.rg_min,
+            rg_max: autorgResults.rg_max
+          }),
+          ligands: ctx.ligands ?? []
+        }
       }),
       ...(md_engine === 'CHARMM' && {
         charmm_parameters: buildCHARMMParameters({

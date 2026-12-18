@@ -55,6 +55,7 @@
     "multer": "^2.4.0",
     "nodemailer": "^10.6.7",
     "nodemailer-express-handlebars": "^7.0.0",
+    "openchemlib": "^9.26.0",
     "openid-client": "~6.9.1",
     "redis": "^6.4.0",
     "swagger-jsdoc": "^6.3.0",

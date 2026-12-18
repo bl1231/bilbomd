@@ -6,6 +6,7 @@ import {
   JobStatus,
   StepStatus,
   BilboMdPDBJob,
+  IOpenMMLigand,
   IBilboMDSteps,
   IUser
 } from '@bilbomd/mongodb-schema'
@@ -32,6 +33,7 @@ const handleBilboMDClassicPDB = async (
   user: IUser | undefined,
   UUID: string,
   ctx: {
+    ligands?: IOpenMMLigand[]
     accessMode: 'user' | 'anonymous'
     publicId?: string
     client_ip_hash?: string
@@ -106,7 +108,10 @@ const handleBilboMDClassicPDB = async (
 
     // Validate FIRST (before processing constraint files)
     try {
-      await pdbJobSchema.validate(jobPayload, { abortEarly: false })
+      await pdbJobSchema.validate(jobPayload, {
+        abortEarly: false,
+        context: { ligandNames: new Set(ctx.ligands?.map((l) => l.resname)) }
+      })
     } catch (validationErr) {
       if (validationErr instanceof ValidationError) {
         logger.warn('Classic PDB job payload validation failed', validationErr)
@@ -191,11 +196,14 @@ const handleBilboMDClassicPDB = async (
       steps: stepsInit,
       md_engine,
       ...(md_engine === 'OpenMM' && {
-        openmm_parameters: buildOpenMMParameters({
-          ...req.body,
-          rg_min,
-          rg_max
-        })
+        openmm_parameters: {
+          ...buildOpenMMParameters({
+            ...req.body,
+            rg_min,
+            rg_max
+          }),
+          ligands: ctx.ligands ?? []
+        }
       }),
       ...(md_engine === 'CHARMM' && {
         charmm_parameters: buildCHARMMParameters({

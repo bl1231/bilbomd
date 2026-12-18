@@ -6,6 +6,31 @@ Provides backend support for bilbomd-ui
 
 `bilbomd-backend` provides authentication and authorization functionality for the `bilbomd-ui` front end application. It also provides several API functionalities for authentication, user creation/editing, and BilboMD job creation. The `bilbomd-backend` also provides an interface to MongoDB which provides a persistant store for User and Job records. The `bilbomd-backend` server also mediates the addition of BilboMD jobs to the BullMQ queueing system. BilboMD jobs are then processed exclusively by `bilbomd-worker`s.
 
+## OpenMM ligand submissions
+
+For Classic PDB (`pdb`), Auto (`auto`) and SANS (`sans`), send one multipart
+`sdf_files` part per distinct ligand residue name to `POST /api/v1/external/jobs`.
+For example, add these options to a submission with GDP and LIG in the structure.
+
+```sh
+-F md_engine=OpenMM \
+-F 'sdf_files=@bound.sdf;filename=GDP.sdf' \
+-F 'sdf_files=@LIG.sdf'
+```
+
+Use a one-to-three-character alphanumeric residue name as the filename stem.
+The server normalizes names to uppercase and accepts up to 10 distinct names.
+Each SDF must contain one connected organic molecule, up to 999 atoms and
+1,000,000 bytes. Its heavy atoms and connectivity must match every copy in
+the PDB or mmCIF. The worker performs the remaining chemistry and GAFF2 checks.
+
+On resubmission, a new upload replaces the saved SDF for that name. Otherwise
+the server reuses and revalidates the saved file. If no file was supplied or
+saved, the server can fetch known cofactors from RCSB. Custom ligands always
+require a local file. Set `ALLOW_RCSB_LIGAND_LOOKUPS=false` on the backend
+to disable those submission lookups. The default is `true`. If a lookup fails
+or a saved file has expired, submit the corresponding SDF again.
+
 ## Getting Started
 
 ### Technologies Used

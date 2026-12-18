@@ -1,3 +1,5 @@
+import { prepareSubmissionInputs } from './utils/submissionInputs.js'
+import { MAX_LIGANDS } from '@bilbomd/bilbomd-types'
 import mongoose from 'mongoose'
 import { v4 as uuid } from 'uuid'
 import path from 'path'
@@ -36,9 +38,10 @@ const createSANSJob = async (req: Request, res: Response) => {
     await fs.mkdir(jobDir, { recursive: true })
     logger.info(`Created directory: ${jobDir}`)
 
-    const upload = createUpload({ destination: jobDir })
+    const upload = createUpload({ destination: jobDir, allowSdfs: true })
     upload.fields([
       { name: 'pdb_file', maxCount: 1 },
+      { name: 'sdf_files', maxCount: MAX_LIGANDS },
       { name: 'dat_file', maxCount: 1 },
       { name: 'rg', maxCount: 1 },
       { name: 'rg_min', maxCount: 1 },
@@ -57,10 +60,7 @@ const createSANSJob = async (req: Request, res: Response) => {
         const { bilbomd_mode } = req.body
         const email = req.email
 
-        const foundUser = await User.findOne({ email })
-          .select('_id username email')
-          .lean()
-          .exec()
+        const foundUser = await User.findOne({ email }).exec()
 
         if (!foundUser) {
           res.status(401).json({ message: 'No user found with that email' })
@@ -71,6 +71,14 @@ const createSANSJob = async (req: Request, res: Response) => {
           res.status(400).json({ message: 'No job type provided' })
           return
         }
+
+        const ligands = await prepareSubmissionInputs(
+          req,
+          res,
+          jobDir,
+          foundUser
+        )
+        if (!ligands) return
 
         // Update jobCount and jobTypes
         const jobTypeField = `jobTypes.${bilbomd_mode}`
@@ -84,8 +92,8 @@ const createSANSJob = async (req: Request, res: Response) => {
           _id: foundUser._id.toString()
         }
 
-        // Handle the job creation
         await dispatchBilboMDSANSJob({
+          ligands,
           req,
           res,
           bilbomd_mode,
@@ -115,9 +123,10 @@ const createPublicSANSJob = async (req: Request, res: Response) => {
     await fs.mkdir(jobDir, { recursive: true })
     logger.info(`Created directory: ${jobDir}`)
 
-    const upload = createUpload({ destination: jobDir })
+    const upload = createUpload({ destination: jobDir, allowSdfs: true })
     upload.fields([
       { name: 'pdb_file', maxCount: 1 },
+      { name: 'sdf_files', maxCount: MAX_LIGANDS },
       { name: 'dat_file', maxCount: 1 },
       { name: 'rg', maxCount: 1 },
       { name: 'rg_min', maxCount: 1 },
@@ -181,8 +190,11 @@ const createPublicSANSJob = async (req: Request, res: Response) => {
           })
         }
 
-        // Handle the job creation
+        const ligands = await prepareSubmissionInputs(req, res, jobDir)
+        if (!ligands) return
+
         await dispatchBilboMDSANSJob({
+          ligands,
           req,
           res,
           bilbomd_mode,
@@ -221,6 +233,7 @@ const dispatchBilboMDSANSJob = async (ctx: BilboMDDispatchContext) => {
   } = ctx
   logger.info(`Starting BilboMDJob mode: ${bilbomd_mode} (${accessMode})`)
   await handleBilboMDSANSJob(req, res, user, UUID, {
+    ligands: ctx.ligands,
     accessMode,
     publicId,
     client_ip_hash

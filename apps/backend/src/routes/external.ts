@@ -22,6 +22,13 @@ router.get('/', externalReadLimiter, (req, res) => {
 
 /**
  * @swagger
+ * components:
+ *   schemas:
+ *     LigandSdfs:
+ *       type: array
+ *       maxItems: 10
+ *       items: { type: string, format: binary }
+ *       description: Repeat sdf_files once per ligand residue name. Use a filename like LIG.sdf (1–3 alphanumeric characters, case insensitive). Maximum 1 MB per file, one connected organic molecule. The file must match every copy in the structure. Uploads override saved SDFs and known cofactor lookups. If RCSB is unavailable or disabled, supply the SDF locally.
  * /external/jobs:
  *   post:
  *     summary: Submit a new job
@@ -44,6 +51,13 @@ router.get('/', externalReadLimiter, (req, res) => {
  *                   title:
  *                     type: string
  *                     description: User-defined title for the job.
+ *                   sdf_files:
+ *                     $ref: '#/components/schemas/LigandSdfs'
+ *                   md_engine:
+ *                     type: string
+ *                     enum: [OpenMM, CHARMM]
+ *                     default: OpenMM
+ *                     description: SDF ligands require OpenMM with an Amber-compatible force field.
  *                   pdb_file:
  *                     type: string
  *                     format: binary
@@ -102,6 +116,29 @@ router.get('/', externalReadLimiter, (req, res) => {
  *                     enum: [auto, A, nm]
  *                     default: auto
  *                     description: Units of q in dat_file. "A" is inverse angstroms and "nm" is inverse nanometers (converted to inverse angstroms). "auto" detects the units and rejects the file if they cannot be determined.
+ *               - title: SANS Job
+ *                 type: object
+ *                 description: Include a deuteration_fraction_<chainId> field for each chain, for example deuteration_fraction_A.
+ *                 required: [bilbomd_mode, title, pdb_file, dat_file, constraints, rg_min, rg_max, d2o_fraction]
+ *                 properties:
+ *                   bilbomd_mode: { type: string, enum: [sans] }
+ *                   title: { type: string }
+ *                   pdb_file: { type: string, format: binary, description: PDB or mmCIF coordinates. }
+ *                   dat_file: { type: string, format: binary, description: SANS data. }
+ *                   constraints: { type: string, description: JSON constraints as for a Classic PDB job. }
+ *                   rg: { type: number }
+ *                   rg_min: { type: integer }
+ *                   rg_max: { type: integer }
+ *                   d2o_fraction: { type: number, minimum: 0, maximum: 100 }
+ *                   sdf_files:
+ *                     $ref: '#/components/schemas/LigandSdfs'
+ *                   md_engine:
+ *                     type: string
+ *                     enum: [OpenMM, CHARMM]
+ *                     default: OpenMM
+ *                     description: SDF ligands require OpenMM with an Amber-compatible force field.
+ *                 patternProperties:
+ *                   '^deuteration_fraction_[A-Za-z0-9]{1,4}$': { type: number, minimum: 0, maximum: 100 }
  *               - title: Auto Job
  *                 required: [title, bilbomd_mode, pdb_file, pae_file, dat_file]
  *                 properties:
@@ -112,10 +149,17 @@ router.get('/', externalReadLimiter, (req, res) => {
  *                   title:
  *                     type: string
  *                     description: User-defined title for the job.
+ *                   sdf_files:
+ *                     $ref: '#/components/schemas/LigandSdfs'
+ *                   md_engine:
+ *                     type: string
+ *                     enum: [OpenMM, CHARMM]
+ *                     default: OpenMM
+ *                     description: SDF ligands require OpenMM with an Amber-compatible force field.
  *                   pdb_file:
  *                     type: string
  *                     format: binary
- *                     description: Upload the PDB file containing the full predicted structure.
+ *                     description: Upload the PDB or mmCIF file containing the full predicted structure.
  *                   pae_file:
  *                     type: string
  *                     format: binary
@@ -178,6 +222,10 @@ router.get('/', externalReadLimiter, (req, res) => {
  *         $ref: '#/components/responses/ValidationError'
  *       401:
  *         $ref: '#/components/responses/UnauthorizedError'
+ *       410:
+ *         description: An input file from the original job is no longer available. Upload the missing file again.
+ *       413:
+ *         description: An uploaded file exceeded its size limit.
  *       403:
  *         $ref: '#/components/responses/ForbiddenAlphaFold'
  *       429:

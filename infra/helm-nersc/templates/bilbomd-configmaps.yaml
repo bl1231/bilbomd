@@ -33,6 +33,7 @@ data:
   PREPARE_OMM_SLURM_SCRIPT: '{{ .Values.cfs_dir }}/{{ .Values.nersc_repo }}/{{ .Values.scripts }}/gen-openmm-slurm-file.py'
   CP2CFS_SCRIPT: '{{ .Values.cfs_dir }}/{{ .Values.nersc_repo }}/{{ .Values.scripts }}/copy-back-to-cfs.sh'
   ENABLE_BILBOMD_SANS: 'false'
+  ALLOW_RCSB_LIGAND_LOOKUPS: {{ .Values.env.ALLOW_RCSB_LIGAND_LOOKUPS | quote }}
   ENABLE_BILBOMD_MULTI: 'false'
   ENABLE_BILBOMD_ALPHAFOLD: 'true'
   ENABLE_HOME_PAGE_ALERT: 'false'

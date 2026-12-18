@@ -3,6 +3,7 @@ import { logger } from '../middleware/loggers.js'
 import axios from 'axios'
 import { bioemuMaxTokens } from '../validation/bioemuSchema.js'
 import { bioemuEnabled } from './jobs/utils/bioemuAvailability.js'
+import { rcsbLigandLookupsEnabled } from '../services/ligands/resolveLigands.js'
 
 export const getConfigsStuff = async (
   req: Request,
@@ -96,6 +97,7 @@ export const getConfigsStuff = async (
       enableBilboMdScoper: process.env.ENABLE_BILBOMD_SCOPER || 'false',
       enableHomePageAlert: process.env.ENABLE_HOME_PAGE_ALERT || 'false',
       enableCharmmEngine: process.env.ENABLE_CHARMM_ENGINE || 'true',
+      allowRcsbLigandLookups: String(rcsbLigandLookupsEnabled()),
       orcidAuthEnabled: process.env.ORCID_AUTH_ENABLED || 'false',
       backendVersion: process.env.BILBOMD_BACKEND_VERSION || '0.0.0',
       backendGitHash: process.env.BILBOMD_BACKEND_GIT_HASH || 'abc123',

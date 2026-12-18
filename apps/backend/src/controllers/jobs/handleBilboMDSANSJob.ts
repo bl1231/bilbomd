@@ -6,11 +6,14 @@ import {
   BilboMdSANSJob,
   IBilboMDSANSJob,
   StepStatus,
+  IOpenMMLigand,
   IBilboMDSteps
 } from '@bilbomd/mongodb-schema'
 import { Request, Response } from 'express'
 import { ValidationError } from 'yup'
-import { writeJobParams } from './index.js'
+import { writeJobParams } from './utils/jobUtils.js'
+import { serverFile } from './utils/serverFiles.js'
+import { isResubmitRequest } from './utils/resubmission.js'
 import { materializeConstraints } from './utils/constraints.js'
 import { queueJob } from '../../queues/bilbomd.js'
 import { DispatchUser } from '../../types/bilbomd.js'
@@ -29,6 +32,7 @@ const handleBilboMDSANSJob = async (
   user: DispatchUser | undefined,
   UUID: string,
   ctx: {
+    ligands?: IOpenMMLigand[]
     accessMode: 'user' | 'anonymous'
     publicId?: string
     client_ip_hash?: string
@@ -43,14 +47,10 @@ const handleBilboMDSANSJob = async (
     logger.info(`bilbomdMode: ${bilbomdMode}`)
     logger.info(`title: ${req.body.title}`)
 
-    const pdbFile =
-      files['pdb_file'] && files['pdb_file'][0]
-        ? files['pdb_file'][0].originalname.toLowerCase()
-        : ''
-    const dataFile =
-      files['dat_file'] && files['dat_file'][0]
-        ? files['dat_file'][0].originalname.toLowerCase()
-        : ''
+    const structure = files.pdb_file?.[0] ?? serverFile(req, jobDir, 'pdb_file')
+    const data = files.dat_file?.[0] ?? serverFile(req, jobDir, 'dat_file')
+    const pdbFile = structure?.originalname.toLowerCase() ?? ''
+    const dataFile = data?.originalname.toLowerCase() ?? ''
 
     // Per-chain deuteration percentages from deuteration_fraction_<chainId>
     const deuterationFractions: Record<string, number> = {}
@@ -71,15 +71,18 @@ const handleBilboMDSANSJob = async (
         {
           title: req.body.title,
           bilbomd_mode: bilbomdMode,
-          pdb_file: files['pdb_file']?.[0],
-          dat_file: files['dat_file']?.[0],
+          pdb_file: structure,
+          dat_file: data,
           rg_min: req.body.rg_min,
           rg_max: req.body.rg_max,
           d2o_fraction: req.body.d2o_fraction,
           deuteration_fractions: deuterationFractions,
           md_engine
         },
-        { abortEarly: false }
+        {
+          abortEarly: false,
+          context: { ligandNames: new Set(ctx.ligands?.map((l) => l.resname)) }
+        }
       )
     } catch (validationErr) {
       if (validationErr instanceof ValidationError) {
@@ -104,7 +107,8 @@ const handleBilboMDSANSJob = async (
       md_engine,
       jobDir,
       structureFile: path.join(jobDir, pdbFile),
-      constraintsField: req.body.constraints
+      constraintsField: req.body.constraints,
+      exampleConstInp: serverFile(req, jobDir, 'inp_file')
     })
     if (!constraints.ok) {
       logger.warn('SANS job constraints rejected', constraints.errors)
@@ -163,11 +167,14 @@ const handleBilboMDSANSJob = async (
       steps: stepsInit,
       md_engine,
       ...(md_engine === 'OpenMM' && {
-        openmm_parameters: buildOpenMMParameters({
-          ...req.body,
-          rg_min: req.body.rg_min,
-          rg_max: req.body.rg_max
-        })
+        openmm_parameters: {
+          ...buildOpenMMParameters({
+            ...req.body,
+            rg_min: req.body.rg_min,
+            rg_max: req.body.rg_max
+          }),
+          ligands: ctx.ligands ?? []
+        }
       }),
       ...(md_engine === 'CHARMM' && {
         charmm_parameters: buildCHARMMParameters({
@@ -175,6 +182,9 @@ const handleBilboMDSANSJob = async (
           rg_min: req.body.rg_min,
           rg_max: req.body.rg_max
         })
+      }),
+      ...(isResubmitRequest(req) && {
+        resubmitted_from: req.body.original_job_id
       }),
       access_mode: ctx.accessMode,
       ...(user ? { user } : {}),
