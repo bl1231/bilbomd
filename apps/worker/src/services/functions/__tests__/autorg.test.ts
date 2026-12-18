@@ -89,6 +89,28 @@ describe('runAutoRg', () => {
     expect(job.save).not.toHaveBeenCalled()
   })
 
+  it('reports why autorg.py could not estimate Rg', async () => {
+    runProcessMock.mockImplementation(async (opts: SpawnProcessOptions) => {
+      await fs.writeFile(
+        opts.args!.at(-1)!,
+        JSON.stringify({
+          error: 'no_guinier_region',
+          message: 'No acceptable Guinier region was found in the SAXS data.'
+        })
+      )
+      throw new Error('AutoRg exited with code 2')
+    })
+    const job = makeJob()
+
+    await expect(runAutoRg(job)).rejects.toThrow('AutoRg exited with code 2')
+    expect(updateStepStatusMock).toHaveBeenLastCalledWith(job, 'autorg', {
+      status: 'Error',
+      message: 'No acceptable Guinier region was found in the SAXS data.'
+    })
+    expect(job.save).not.toHaveBeenCalled()
+    expect(await fs.pathExists(lastOpts().args!.at(-1)!)).toBe(false)
+  })
+
   it('rejects and cleans up when the results file is not valid JSON', async () => {
     runProcessMock.mockImplementation(async (opts: SpawnProcessOptions) => {
       await fs.writeFile(opts.args!.at(-1)!, 'not json')

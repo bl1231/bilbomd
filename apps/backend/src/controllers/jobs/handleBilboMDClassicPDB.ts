@@ -24,6 +24,7 @@ import { serverFile } from './utils/serverFiles.js'
 import { prepareSaxsDataFile, saxsDataError } from './utils/saxsData.js'
 import { materializeConstraints } from './utils/constraints.js'
 import { parseMdEngine } from './utils/mdEngine.js'
+import { AUTORG_HINTS, autoRgErrorResponse } from './utils/autoRgErrors.js'
 
 const uploadFolder = config.uploadDir
 
@@ -285,6 +286,12 @@ const handleBilboMDClassicPDB = async (
       })
     }
   } catch (error) {
+    // The SAXS data have no usable Guinier region (or could not be read)
+    const autoRgFailure = autoRgErrorResponse(error, AUTORG_HINTS.api)
+    if (autoRgFailure) {
+      res.status(autoRgFailure.status).json(autoRgFailure.body)
+      return
+    }
     const msg =
       error instanceof Error
         ? error.message

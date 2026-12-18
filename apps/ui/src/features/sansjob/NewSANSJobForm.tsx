@@ -47,6 +47,7 @@ import JobSuccessAlert from 'features/jobs/JobSuccessAlert'
 import SANSPipelineSchematic from './SANSPipelineSchematic'
 import { logger } from 'utils/logger'
 import { getSubmitError, type SubmitError } from 'utils/submitError'
+import { autoRgAlert, type AutoRgAlert } from 'features/jobs/autoRgAlert'
 import SubmitErrorAlert from 'components/SubmitErrorAlert'
 
 type NewJobFormProps = {
@@ -146,7 +147,7 @@ const NewSANSJob = ({
       ? chainIdsFrom(original.pdb_file, savedStructure)
       : (original?.deuteration_fractions?.map((entry) => entry.label) ?? [])
   )
-  const [autoRgError, setAutoRgError] = useState<string | null>(null)
+  const [autoRgError, setAutoRgError] = useState<AutoRgAlert | null>(null)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
 
   const {
@@ -399,16 +400,16 @@ const NewSANSJob = ({
                                 rg_max: rg_max ?? prev.rg_max
                               }))
                             } catch (error) {
-                              setAutoRgError(
-                                `Failed to calculate Rg from *.dat file. Please check the file format and try again. ${error}`
-                              )
+                              setAutoRgError(autoRgAlert(error))
                               void setFieldValue('rg_min', '')
                               void setFieldValue('rg_max', '')
                             }
                           } else {
-                            setAutoRgError(
-                              `Invalid *.dat file format. Please check the file format and try again.`
-                            )
+                            setAutoRgError({
+                              severity: 'error',
+                              message:
+                                'Invalid *.dat file format. Please check the file format and try again.'
+                            })
                             void setFieldValue('rg_min', '')
                             void setFieldValue('rg_max', '')
                           }
@@ -433,7 +434,9 @@ const NewSANSJob = ({
                     )}
                     {autoRgError && (
                       <Box sx={{ my: 1, width: '100%', maxWidth: '520px' }}>
-                        <Alert severity="error">{autoRgError}</Alert>
+                        <Alert severity={autoRgError.severity}>
+                          {autoRgError.message}
+                        </Alert>
                       </Box>
                     )}
                     {/* Rg Min */}

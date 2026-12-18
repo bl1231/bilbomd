@@ -23,6 +23,7 @@ import { serverFile } from './utils/serverFiles.js'
 import { prepareSaxsDataFile, saxsDataError } from './utils/saxsData.js'
 import { parseMdEngine } from './utils/mdEngine.js'
 import { executionBackend } from './utils/bioemuAvailability.js'
+import { AUTORG_HINTS, autoRgErrorResponse } from './utils/autoRgErrors.js'
 
 const uploadFolder = config.uploadDir
 
@@ -313,6 +314,12 @@ const handleBilboMDAlphaFoldJob = async (
       })
     }
   } catch (error) {
+    // The SAXS data have no usable Guinier region (or could not be read)
+    const autoRgFailure = autoRgErrorResponse(error, AUTORG_HINTS.automatic)
+    if (autoRgFailure) {
+      res.status(autoRgFailure.status).json(autoRgFailure.body)
+      return
+    }
     const msg =
       error instanceof Error
         ? error.message

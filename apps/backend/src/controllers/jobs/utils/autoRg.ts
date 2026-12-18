@@ -14,6 +14,11 @@ import { AutoRgResults } from '../../../types/bilbomd.js'
 import { getEnvVar } from '../../../config/config.js'
 import { isQUnits, Q_UNITS } from '@bilbomd/bilbomd-types'
 import { prepareSaxsDataFile } from './saxsData.js'
+import {
+  AUTORG_HINTS,
+  autoRgErrorResponse,
+  parseAutoRgFailure
+} from './autoRgErrors.js'
 
 const uploadFolder = path.join(getEnvVar('DATA_VOL'))
 
@@ -122,10 +127,15 @@ const getAutoRg = async (req: Request, res: Response) => {
           }
         }
       } catch (error) {
+        const failure = autoRgErrorResponse(error, AUTORG_HINTS.form)
+        if (failure) {
+          logger.warn(`AutoRg could not estimate Rg: ${failure.body.reason}`)
+          await fs.remove(jobDir).catch(() => undefined)
+          return res.status(failure.status).json(failure.body)
+        }
         logger.error(`Error calculating AutoRg: ${error}`)
-        res
-          .status(500)
-          .json({ message: 'Failed to calculate AutoRg', error: error })
+        await fs.remove(jobDir).catch(() => undefined)
+        res.status(500).json({ message: 'Failed to calculate AutoRg' })
       }
     })
   } catch (error) {
@@ -182,13 +192,18 @@ const spawnAutoRgCalculator = async (
       logStream.end()
       errorStream.end()
 
+      // autorg.py writes the output file on failure too, saying why
+      const fileContent = await fs.promises
+        .readFile(tempOutputFile, 'utf-8')
+        .catch(() => undefined)
+      await fs.remove(tempOutputFile).catch(() => undefined)
+
       if (code === 0) {
         try {
-          const fileContent = await fs.promises.readFile(
-            tempOutputFile,
-            'utf-8'
-          )
-          const analysisResults = JSON.parse(fileContent)
+          if (fileContent === undefined) {
+            throw new Error('no output file was written')
+          }
+          const analysisResults = JSON.parse(fileContent) as AutoRgResults
           logger.info(`spawnAutoRgCalculator success with exit code: ${code}`)
           resolve(analysisResults)
         } catch (parseError) {
@@ -199,11 +214,21 @@ const spawnAutoRgCalculator = async (
           logger.error(`Error parsing autoRg output file: ${msg}`)
           reject(new Error(`Failed to parse autoRg output: ${msg}`))
         }
-      } else {
-        const message = `AutoRg exited with code ${code}. datFileName=${datFileName} tempOutput=${tempOutputFile}`
-        logger.error(`spawnAutoRgCalculator failure: ${message}`)
-        reject(new Error(message))
+        return
       }
+
+      const failure =
+        fileContent !== undefined ? parseAutoRgFailure(fileContent) : undefined
+      if (failure) {
+        logger.warn(
+          `spawnAutoRgCalculator: ${failure.reason} for ${datFileName}: ${failure.message}`
+        )
+        reject(failure)
+        return
+      }
+      const message = `AutoRg exited with code ${code}. datFileName=${datFileName} tempOutput=${tempOutputFile}`
+      logger.error(`spawnAutoRgCalculator failure: ${message}`)
+      reject(new Error(message))
     })
   })
 }

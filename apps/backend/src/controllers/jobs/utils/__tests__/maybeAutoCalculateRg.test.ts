@@ -14,6 +14,7 @@ vi.mock('../../../middleware/loggers.js', () => ({
 
 import { maybeAutoCalculateRg } from '../maybeAutoCalculateRg.js'
 import { spawnAutoRgCalculator } from '../autoRg.js'
+import { AutoRgError } from '../autoRgErrors.js'
 
 const mockSpawn = spawnAutoRgCalculator as ReturnType<typeof vi.fn>
 
@@ -69,5 +70,19 @@ describe('maybeAutoCalculateRg', () => {
         'expdata.dat'
       )
     ).rejects.toThrow('Failed to auto-calculate RG values')
+  })
+
+  it('passes on why the data rule out an Rg estimate', async () => {
+    const failure = new AutoRgError('no_guinier_region', 'No Guinier region.')
+    mockSpawn.mockRejectedValue(failure)
+
+    await expect(
+      maybeAutoCalculateRg(
+        { rg: undefined, rg_min: undefined, rg_max: undefined },
+        true,
+        '/tmp/job',
+        'expdata.dat'
+      )
+    ).rejects.toBe(failure)
   })
 })

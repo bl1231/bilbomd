@@ -9,6 +9,7 @@ vi.mock('./../SAXSGuinierPlot', () => ({ default: () => null }))
 // AutoRg answers only when the test says so
 const autoRg = vi.hoisted(() => ({
   resolve: (_: unknown) => {},
+  reject: (_: unknown) => {},
   requested: false
 }))
 vi.mock('../../../slices/jobsApiSlice', () => ({
@@ -16,8 +17,9 @@ vi.mock('../../../slices/jobsApiSlice', () => ({
   useCalculateAutoRgMutation: () => [
     () => ({
       unwrap: () =>
-        new Promise((resolve) => {
+        new Promise((resolve, reject) => {
           autoRg.resolve = resolve
+          autoRg.reject = reject
           autoRg.requested = true
         })
     }),
@@ -49,6 +51,7 @@ import NewJobForm from '../NewJobForm'
 describe('NewJobForm AutoRg', () => {
   beforeEach(() => {
     autoRg.resolve = () => {}
+    autoRg.reject = () => {}
     autoRg.requested = false
   })
 
@@ -98,5 +101,40 @@ describe('NewJobForm AutoRg', () => {
     expect(
       screen.queryByText('Please provide a Minimum Rg value')
     ).not.toBeInTheDocument()
+  })
+
+  it('explains a missing Guinier region and lets the Rg range be typed', async () => {
+    const user = userEvent.setup()
+    render(<NewJobForm />, { wrapper: MemoryRouter })
+    const datInput = document.getElementById(
+      'dat_file-file-upload'
+    ) as HTMLInputElement
+    await user.upload(datInput, new File(['0.01 1 0.1'], 'data.dat'))
+    await waitFor(() => expect(autoRg.requested).toBe(true))
+    autoRg.reject({
+      status: 422,
+      data: {
+        message:
+          'No acceptable Guinier region was found in the SAXS data. You can still submit the job: enter Rg Min and Rg Max yourself.',
+        reason: 'no_guinier_region'
+      }
+    })
+
+    const alert = (
+      await screen.findByText(/No acceptable Guinier region/)
+    ).closest('[role="alert"]')
+    expect(alert).toHaveTextContent('enter Rg Min and Rg Max yourself')
+    expect(screen.getByLabelText('Rg Min')).toHaveValue('')
+
+    await user.type(screen.getByLabelText('Rg Min'), '25')
+    await user.type(screen.getByLabelText('Rg Max'), '39')
+    expect(screen.getByLabelText('Rg Min')).toHaveValue('25')
+    expect(screen.getByLabelText('Rg Max')).toHaveValue('39')
+    await waitFor(() =>
+      expect(screen.getByLabelText('Rg Max')).not.toHaveAttribute(
+        'aria-invalid',
+        'true'
+      )
+    )
   })
 })
