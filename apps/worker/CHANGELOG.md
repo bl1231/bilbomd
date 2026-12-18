@@ -1,5 +1,21 @@
 # @bilbomd/worker
 
+## 2.30.0
+
+### Minor Changes
+
+- be5f3e4: Allow OpenMM jobs to declare locally resolved ligands. The worker uses the job's SDF files to restore ligand bonds and hydrogens, skips external lookups, and reports preparation failures on local and NERSC runs.
+- 296d65d: Keep declared OpenMM ligands in their binding sites during heating and MD using rigid or fixed bodies and distance restraints. Report ligands with no nearby protein or nucleic acid residues after minimization.
+
+### Patch Changes
+
+- 2c61c14: Stop OpenMM jobs with a cofactor-specific error when an organic cofactor's SDF download or GAFF2 parameterization fails. Previously the simulation could continue after dropping the cofactor.
+- Updated dependencies [be5f3e4]
+- Updated dependencies [bdf5786]
+  - @bilbomd/mongodb-schema@2.17.1
+  - @bilbomd/bilbomd-types@1.24.0
+  - @bilbomd/md-utils@2.0.4
+
 ## 2.29.13
 
 ### Patch Changes

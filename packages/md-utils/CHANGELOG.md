@@ -1,5 +1,14 @@
 # @bilbomd/md-utils
 
+## 2.0.4
+
+### Patch Changes
+
+- Updated dependencies [be5f3e4]
+- Updated dependencies [bdf5786]
+  - @bilbomd/mongodb-schema@2.17.1
+  - @bilbomd/bilbomd-types@1.24.0
+
 ## 2.0.3
 
 ### Patch Changes

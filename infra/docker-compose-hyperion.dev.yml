@@ -11,7 +11,7 @@ networks:
 
 services:
   scoper:
-    image: ghcr.io/bl1231/bilbomd-scoper:1.10.34
+    image: ghcr.io/bl1231/bilbomd-scoper:1.10.35
     pull_policy: always
     security_opt:
       - no-new-privileges:true
