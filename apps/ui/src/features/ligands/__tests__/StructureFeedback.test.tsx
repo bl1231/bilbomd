@@ -169,9 +169,15 @@ describe('OpenMM ligand submission', () => {
     const input = screen.getByLabelText('SDF for FAD')
     const open = vi.fn()
     input.addEventListener('click', open)
-    await user.click(
-      screen.getByRole('button', { name: 'Use my own SDF for FAD' })
+    const override = screen.getByRole('button', {
+      name: 'Use my own SDF for FAD'
+    })
+    await user.tab()
+    expect(override).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'A Structure Data File (SDF) describes a molecule’s atoms and bonds. Choose one that matches FAD in your structure.'
     )
+    await user.click(override)
     expect(open).toHaveBeenCalledOnce()
     await user.upload(input, new File(['my FAD'], 'protonated.sdf'))
     expect(screen.getByText('protonated.sdf')).toBeInTheDocument()

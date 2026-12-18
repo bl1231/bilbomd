@@ -8,6 +8,7 @@ import {
   Link,
   Paper,
   Stack,
+  Tooltip,
   Typography
 } from '@mui/material'
 import UploadFileIcon from '@mui/icons-material/UploadFile'
@@ -141,9 +142,9 @@ const LigandField = ({
   const fileInput = useRef<HTMLInputElement>(null)
   const automatic =
     row.known && allowLookups && !row.file && !row.saved && !problem
-  const openPicker = () => fileInput.current?.click()
-  const label =
-    row.file || (row.saved && row.saved !== 'expired')
+  const label = automatic
+    ? 'Use my own SDF'
+    : row.file || (row.saved && row.saved !== 'expired')
       ? 'Replace SDF'
       : 'Choose SDF'
   return (
@@ -208,32 +209,28 @@ const LigandField = ({
               Remove
             </Button>
           )}
-          {automatic ? (
-            <Link
-              component="button"
-              type="button"
-              variant="body2"
-              underline="hover"
-              aria-label={'Use my own SDF for ' + row.name}
-              disabled={isSubmitting}
-              onClick={openPicker}
-              sx={{ whiteSpace: 'nowrap' }}
-            >
-              Use my own SDF
-            </Link>
-          ) : (
+          <Tooltip
+            describeChild
+            arrow
+            placement="top"
+            title={
+              isSubmitting
+                ? ''
+                : `A Structure Data File (SDF) describes a molecule’s atoms and bonds. Choose one that matches ${row.name} in your structure.`
+            }
+          >
             <Button
               aria-label={label + ' for ' + row.name}
-              onClick={openPicker}
+              onClick={() => fileInput.current?.click()}
               variant="outlined"
               disabled={isSubmitting}
               size="small"
-              startIcon={<UploadFileIcon />}
-              sx={{ whiteSpace: 'nowrap' }}
+              startIcon={automatic ? undefined : <UploadFileIcon />}
+              sx={{ whiteSpace: 'nowrap', textTransform: 'none' }}
             >
               {label}
             </Button>
-          )}
+          </Tooltip>
           <input
             ref={fileInput}
             hidden
