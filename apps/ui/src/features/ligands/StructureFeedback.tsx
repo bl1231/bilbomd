@@ -121,7 +121,7 @@ const description = (row: LigandRow, lookup: boolean) => {
       ? 'Upload an SDF.'
       : 'Upload one SDF for all copies.'
   return lookup
-    ? 'Fetch from RCSB on submission, or choose your own SDF.'
+    ? `BilboMD will fetch ${row.name} from RCSB when you submit.`
     : 'RCSB lookups are off. Upload an SDF.'
 }
 
@@ -139,6 +139,9 @@ const LigandField = ({
   replace: (name: string, file?: File) => void
 }) => {
   const fileInput = useRef<HTMLInputElement>(null)
+  const automatic =
+    row.known && allowLookups && !row.file && !row.saved && !problem
+  const openPicker = () => fileInput.current?.click()
   const label =
     row.file || (row.saved && row.saved !== 'expired')
       ? 'Replace SDF'
@@ -195,7 +198,7 @@ const LigandField = ({
           direction="row"
           sx={{ alignItems: 'center', gap: 0.5 }}
         >
-          {row.file && (
+          {(row.file || row.error) && (
             <Button
               disabled={isSubmitting}
               aria-label={'Remove SDF for ' + row.name}
@@ -205,17 +208,32 @@ const LigandField = ({
               Remove
             </Button>
           )}
-          <Button
-            aria-label={label + ' for ' + row.name}
-            onClick={() => fileInput.current?.click()}
-            variant="outlined"
-            disabled={isSubmitting}
-            size="small"
-            startIcon={<UploadFileIcon />}
-            sx={{ whiteSpace: 'nowrap' }}
-          >
-            {label}
-          </Button>
+          {automatic ? (
+            <Link
+              component="button"
+              type="button"
+              variant="body2"
+              underline="hover"
+              aria-label={'Use my own SDF for ' + row.name}
+              disabled={isSubmitting}
+              onClick={openPicker}
+              sx={{ whiteSpace: 'nowrap' }}
+            >
+              Use my own SDF
+            </Link>
+          ) : (
+            <Button
+              aria-label={label + ' for ' + row.name}
+              onClick={openPicker}
+              variant="outlined"
+              disabled={isSubmitting}
+              size="small"
+              startIcon={<UploadFileIcon />}
+              sx={{ whiteSpace: 'nowrap' }}
+            >
+              {label}
+            </Button>
+          )}
           <input
             ref={fileInput}
             hidden
@@ -310,6 +328,11 @@ const LigandPanel = ({
   const required = input.rows.filter((row) =>
     needsUpload(row, allowLookups)
   ).length
+  const showUploadHelp =
+    required > 0 ||
+    input.rows.some(
+      (row) => row.file || row.error || error?.ligand === row.name
+    )
   return (
     <>
       {input.rows.length > 0 && (
@@ -324,6 +347,7 @@ const LigandPanel = ({
             sx={{
               px: 2,
               pt: 1.5,
+              pb: showUploadHelp ? 0 : 1.5,
               alignItems: 'center',
               justifyContent: 'space-between',
               gap: 1
@@ -348,14 +372,16 @@ const LigandPanel = ({
               />
             )}
           </Stack>
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ px: 2, pb: 1.5 }}
-          >
-            Each SDF must match every copy of the residue. OpenMM uses GAFF2 to
-            prepare these molecules. Maximum size is 1 MB per file.
-          </Typography>
+          {showUploadHelp && (
+            <Typography
+              variant="body2"
+              color="text.secondary"
+              sx={{ px: 2, pb: 1.5 }}
+            >
+              Each SDF must match every copy of the residue. OpenMM uses GAFF2
+              to prepare these molecules. Maximum size is 1 MB per file.
+            </Typography>
+          )}
           {input.rows.map((row) => (
             <LigandField
               key={row.name}

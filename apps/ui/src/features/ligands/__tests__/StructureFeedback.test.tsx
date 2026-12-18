@@ -130,7 +130,7 @@ describe('OpenMM ligand submission', () => {
     expect(await screen.findByText(/HEM will be removed/)).toBeInTheDocument()
     expect(screen.getByText('1 SDF required')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: 'Choose SDF for GDP' })
+      screen.getByRole('button', { name: 'Use my own SDF for GDP' })
     ).toBeEnabled()
     expect(screen.queryByLabelText('SDF for HEM')).not.toBeInTheDocument()
     expect(submit).toBeDisabled()
@@ -158,11 +158,38 @@ describe('OpenMM ligand submission', () => {
     expect(submit).toBeDisabled()
   })
 
-  it('allows automatic mmCIF cofactor lookup and reports a failed lookup at the residue', async () => {
+  it('defaults FAD to RCSB and restores that default when an override is removed', async () => {
+    const fad = new File([pdb.replaceAll('LIG', 'FAD')], 'model.pdb')
+    const { user, submit, send } = mount(fad)
+    const message = 'BilboMD will fetch FAD from RCSB when you submit.'
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(submit).toBeEnabled()
+    expect(screen.queryByText('Choose SDF')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Maximum size/)).not.toBeInTheDocument()
+    const input = screen.getByLabelText('SDF for FAD')
+    const open = vi.fn()
+    input.addEventListener('click', open)
+    await user.click(
+      screen.getByRole('button', { name: 'Use my own SDF for FAD' })
+    )
+    expect(open).toHaveBeenCalledOnce()
+    await user.upload(input, new File(['my FAD'], 'protonated.sdf'))
+    expect(screen.getByText('protonated.sdf')).toBeInTheDocument()
+    expect(screen.queryByText(message)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove SDF for FAD' }))
+    expect(screen.getByText(message)).toBeInTheDocument()
+    expect(await send()).toEqual([])
+  })
+
+  it('offers a direct upload when mmCIF cofactor lookup fails', async () => {
     const message =
       'Could not retrieve GDP from RCSB. Upload GDP.sdf to continue.'
     const { user, clear, submit, send } = mount(cofactor(), { message })
     expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(
+      screen.getByRole('button', { name: 'Choose SDF for GDP' })
+    ).toBeEnabled()
+    expect(screen.queryByText('Use my own SDF')).not.toBeInTheDocument()
     expect(submit).toBeEnabled()
     await user.upload(
       screen.getByLabelText('SDF for GDP'),
@@ -175,6 +202,9 @@ describe('OpenMM ligand submission', () => {
   it('requires a local SDF even for GDP with external lookup disabled', async () => {
     const { submit } = mount(cofactor(), { lookup: false })
     expect(await screen.findByText(/RCSB lookups are off/)).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Choose SDF for GDP' })
+    ).toBeEnabled()
     expect(submit).toBeDisabled()
   })
 
