@@ -1,5 +1,6 @@
 """Offline OpenMM ligand preparation. Generate SDFs in the job directory for each test."""
 
+import json
 import runpy
 import subprocess
 import sys
@@ -276,7 +277,21 @@ def test_indistinguishable_carboxyl_oxygens_are_not_assigned_arbitrarily(tmp_pat
         prepare_ligand_bonds(model, {"LIG": molecule})
 
 
-@pytest.mark.parametrize("source", ["pdb", "no_conect", "mmcif"])
+def place_gdp_by_peptide(path):
+    # Two glycines have no real binding pocket. Translate the minimized GDP
+    # intact to a reproducible 3.5 Å contact before testing heat and MD.
+    pdb = PDBFile(str(path))
+    xyz = np.array(pdb.positions.value_in_unit(angstroms))
+    ligand = [a.index for a in pdb.topology.atoms() if a.residue.name == "GDP"]
+    heavy = [a for a in pdb.topology.atoms() if a.element.symbol != "H"]
+    high = max((a.index for a in heavy if a.index in ligand), key=lambda i: xyz[i, 1])
+    low = min((a.index for a in heavy if a.index not in ligand), key=lambda i: xyz[i, 1])
+    xyz[ligand] += xyz[low] - xyz[high] - [0, 3.5, 0]
+    with path.open("w") as stream:
+        PDBFile.writeFile(pdb.topology, xyz * angstroms, stream, keepIds=True)
+
+
+@pytest.mark.parametrize("source", ["pdb", "no_conect", "mmcif", "unbound"])
 def test_gdp_through_openmm_stages(tmp_path, monkeypatch, source):
     pdb = ligand(tmp_path, "GDP", GDP)
     # Write the complex with distinct atom serials before format conversion.
@@ -338,21 +353,33 @@ def test_gdp_through_openmm_stages(tmp_path, monkeypatch, source):
     for stage, output in [("minimize", "min/min.pdb"), ("heat", "heat/heat.pdb"), ("md", "md/rg_2/md.pdb")]:
         script = str(HERE / f"{stage}.py")
         monkeypatch.setattr(sys, "argv", [script, str(cfg)])
+        if source == "unbound" and stage == "heat":
+            with pytest.raises(LigandError, match="GDP B:10 has no .*contacts within 4.5 Å"):
+                runpy.run_path(script, run_name="__main__")
+            return
         runpy.run_path(script, run_name="__main__")
         result = tmp_path / output
         bonds = assert_gdp_geometry(result, expected)
         if initial_bonds is None:
             initial_bonds = bonds
         assert bonds == initial_bonds
+        if stage == "minimize" and source != "unbound":
+            place_gdp_by_peptide(result)
         if source == "no_conect" and stage != "md":
             # Exercise SDF bond recovery on both restarts, preserving atom order.
             lines = result.read_text().splitlines(keepends=True)
             result.write_text("".join(line for line in lines if not line.startswith("CONECT")))
 
+    (site,) = json.loads((tmp_path / "heat/ligand_contacts.json").read_text())
+    assert site["kind"] == "distance"
+    assert site["restraints"]
     frames = sorted((tmp_path / "md/rg_2").glob("md_*.pdb"))
     assert len(frames) == 2
     for frame in frames:
         assert assert_gdp_geometry(frame, expected) == initial_bonds
+        xyz = np.array(PDBFile(str(frame)).positions.value_in_unit(angstroms))
+        for i, j, target_nm in site["restraints"]:
+            assert abs(np.linalg.norm(xyz[i] - xyz[j]) - 10 * target_nm) < 1.0
 
 
 def assert_gdp_geometry(path, expected_heavy_bonds):

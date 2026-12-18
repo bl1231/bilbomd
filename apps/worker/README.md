@@ -26,6 +26,18 @@ The worker compares the bound pose with the SDF by element and connectivity. For
 
 Explicit links to another residue or symmetry copy are unsupported. A heavy-atom contact closer than the sum of the covalent radii plus 0.15 Å triggers a separate warning about a possible missed link or clash and stops preparation. PDBFixer treats ligand heavy atoms as fixed obstacles during repair. A remaining binding-site clash below 1.5 Å stops the job before minimization.
 
+### Ligand retention during heating and MD
+
+For each declared ligand copy, heating identifies contacts in the **minimized** structure. A protein or nucleic acid residue counts once if any of its heavy atoms is within 4.5 Å of a ligand heavy atom. A contacting residue outside all configured bodies counts as flexible.
+
+- A rigid or fixed body qualifies when the ligand contacts at least three distinct residues in that body and at least as many as in the flexible region. The body with the most contacts wins. The closest atom pair breaks ties, followed by body kind and name for exact ties. A rigid ligand moves with its body. A fixed ligand receives the same positional restraints as the body.
+- If no body qualifies, the worker restrains the closest heavy-atom pair for each contacting residue. Each distance can vary by ±0.5 Å from its minimized value before a harmonic penalty applies (2,000 kJ/mol/nm²).
+- If there are no contacts, heating stops with the ligand identity and cutoff in the error message.
+
+For example, three contacts with a rigid body and three flexible contacts qualify the ligand for that body. Three rigid and twelve flexible contacts call for distance restraints.
+
+Heating writes `ligand_contacts.json` beside the heated restart. All MD trajectories reuse those assignments and the minimized reference geometry. Keep the minimized PDB, heated PDB, restart XML and contact file together when resuming MD. Jobs with an omitted or empty ligand list require no contact file.
+
 ## Docker images
 
 We build a custom `bilbomd-worker-base` image to include all the scientific software, libraries, and dependencies (like CUDA, OpenMM, IMP, and Conda environments) needed for molecular modeling and analysis. This base image is shared and reused, so we don’t have to reinstall these heavy dependencies every time we build the main worker image.

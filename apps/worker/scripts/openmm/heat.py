@@ -15,10 +15,9 @@ from openmm.app import (
 )
 from openmm.openmm import XmlSerializer
 from openmm.unit import kelvin, kilojoules_per_mole, nanometer, picoseconds
-from utils.fixed_bodies import apply_fixed_body_constraints
+from utils.ligand_retention import apply_body_constraints
 from utils.logger import get_logger
 from utils.model_prep import load_restart_modeller
-from utils.rigid_body import create_rigid_bodies, get_rigid_bodies
 
 logger = get_logger("heat")
 
@@ -57,14 +56,6 @@ input_pdb_file = os.path.join(min_dir, minimized_pdb_file)
 forcefield = ForceField(*config["input"]["forcefield"])
 modeller = load_restart_modeller(input_pdb_file, forcefield, config["input"])
 
-fixed_bodies_config = config["constraints"]["fixed_bodies"]
-rigid_bodies_configs = config["constraints"]["rigid_bodies"]
-
-# ⚙️ Get all rigid bodies from the modeller based on our configurations.
-rigid_bodies = get_rigid_bodies(modeller, rigid_bodies_configs)
-
-logger.info(f"Found {len(rigid_bodies)} rigid bodies to apply constraints.")
-
 # ⚙️ Build system
 system = forcefield.createSystem(
     modeller.topology,
@@ -75,14 +66,7 @@ system = forcefield.createSystem(
     solventDielectric=78.5,
 )
 
-# 🔒 Apply fixed body constraints
-logger.info("Applying fixed body constraints...")
-apply_fixed_body_constraints(system, modeller, fixed_bodies_config)
-
-# 🔒 Apply rigid body constraints
-logger.info("Applying rigid body constraints...")
-create_rigid_bodies(system, modeller.positions, list(rigid_bodies.values()))
-
+apply_body_constraints(system, modeller, config, restart=False)
 
 # 🔥 Heating
 temperature_increment = (final_temp - start_temp) / nsteps
