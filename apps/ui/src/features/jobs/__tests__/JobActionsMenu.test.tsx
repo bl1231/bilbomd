@@ -78,7 +78,7 @@ describe('JobActionsMenu', () => {
   })
 
   describe('Resubmit button - enabled job types', () => {
-    const enabledJobTypes = ['pdb', 'crd', 'auto']
+    const enabledJobTypes = ['pdb', 'crd', 'auto', 'sans']
 
     enabledJobTypes.forEach((jobType) => {
       it(`should enable Resubmit for ${jobType}`, () => {
@@ -127,7 +127,7 @@ describe('JobActionsMenu', () => {
   })
 
   describe('Resubmit button - disabled job types', () => {
-    const disabledJobTypes = ['alphafold', 'sans', 'scoper', 'multi', 'unknown']
+    const disabledJobTypes = ['alphafold', 'scoper', 'multi', 'unknown']
 
     disabledJobTypes.forEach((jobType) => {
       it(`should disable Resubmit for ${jobType}`, () => {

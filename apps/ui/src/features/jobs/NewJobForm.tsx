@@ -1,4 +1,11 @@
-import { ReactNode, useEffect, useState } from 'react'
+import { StructureFeedback } from 'features/ligands/StructureFeedback'
+import {
+  initialLigandInput,
+  appendLigands,
+  validateLigands,
+  ligandProblem
+} from 'features/ligands/ligandInput'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { logger } from 'utils/logger'
 import { getSubmitError, type SubmitError } from 'utils/submitError'
@@ -13,7 +20,6 @@ import {
   Paper,
   LinearProgress
 } from '@mui/material'
-import LaunchIcon from '@mui/icons-material/Launch'
 import Grid from '@mui/material/Grid'
 import { Form, Formik, Field } from 'formik'
 import type { FormikHelpers } from 'formik'
@@ -25,11 +31,7 @@ import { useAddNewPublicJobMutation } from 'slices/publicJobsApiSlice'
 import SendIcon from '@mui/icons-material/Send'
 import { expdataFileSchema } from 'schemas/ExpdataSchema'
 import { BilboMDClassicJobSchema } from 'schemas/BilboMDClassicJobSchema'
-import {
-  analyzeSaxsFile,
-  detectGaffCofactors,
-  detectMetalCofactors
-} from 'schemas/ValidationFunctions'
+import { analyzeSaxsFile } from 'schemas/ValidationFunctions'
 import SAXSGuinierPlot from './SAXSGuinierPlot'
 import HeaderBox from 'components/HeaderBox'
 import NerscStatusChecker from 'features/nersc/NerscStatusChecker'
@@ -101,70 +103,15 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
   }
   const [selectedMode, setSelectedMode] = useState('pdb')
   const [mdEngine, setMdEngine] = useState<'charmm' | 'openmm'>('openmm')
-  const [pdbWarning, setPdbWarning] = useState<ReactNode>('')
-  const [pdbInfo, setPdbInfo] = useState<string>('')
   // Files a Jiffy handed over ("Use in a new Classic job"), read once
   const location = useLocation()
   const navigate = useNavigate()
   const [handoff] = useState(() => readClassicHandoff(location.state))
 
-  // GAFF cofactors and metals in a structure for OpenMM jobs, shown under
-  // the structure picker
-  const checkStructure = async (file: File) => {
-    if (mdEngine !== 'openmm') {
-      setPdbInfo('')
-      setPdbWarning('')
-      return
-    }
-    const [gaffFound, metalFound] = await Promise.all([
-      detectGaffCofactors(file),
-      detectMetalCofactors(file)
-    ])
-    setPdbInfo(
-      gaffFound.length > 0
-        ? `The following molecules will be automatically parameterized using GAFF2 for OpenMM: ${gaffFound.join(', ')}`
-        : ''
-    )
-    setPdbWarning(
-      metalFound.length > 0 ? (
-        <>
-          The following metal-containing residues have no force-field parameters
-          and will be removed before MD: {metalFound.join(', ')}. If these
-          residues are important for your system, consider using{' '}
-          <Button
-            href="https://charmm-gui.org/"
-            target="_blank"
-            rel="noopener noreferrer"
-            size="small"
-            variant="outlined"
-            color="info"
-            endIcon={<LaunchIcon />}
-            sx={{
-              textTransform: 'none',
-              py: 0,
-              px: 0.75,
-              minHeight: 0,
-              fontSize: 'inherit',
-              lineHeight: 'inherit',
-              verticalAlign: 'baseline'
-            }}
-          >
-            CHARMM-GUI
-          </Button>{' '}
-          to properly parameterize your structure, then return here with CRD and
-          PSF files using the CHARMM engine option.
-        </>
-      ) : (
-        ''
-      )
-    )
-  }
-
   // A handed-over structure gets the same checks as a picked one. The
   // history state is cleared, so going back or reloading starts a plain form.
   useEffect(() => {
     if (!handoff) return
-    void checkStructure(handoff.structure)
     void navigate(location.pathname, { replace: true, state: null })
     // Once, for the files the form started with
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -214,7 +161,8 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     rg: '',
     rg_min: '',
     rg_max: '',
-    md_engine: 'openmm'
+    md_engine: 'openmm',
+    ligandInput: initialLigandInput(config)
   }
 
   // Checks a newly selected SAXS file, previews it, and asks the backend for
@@ -305,6 +253,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     form.append('dat_file', values.dat_file)
     form.append('q_units', values.q_units)
     form.append('md_engine', values.md_engine)
+    appendLigands(form, values)
     if (useExampleData) {
       // The server uses the example's own constraints
       form.append('useExampleData', 'true')
@@ -324,6 +273,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
 
   const isFormValid = (values: BilboMDClassicJobFormValues) => {
     return (
+      !ligandProblem(values) &&
       !isPerlmutterUnavailable &&
       values.title !== '' &&
       values.rg_max !== '' &&
@@ -344,7 +294,9 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
       spacing={2}
     >
       <Grid size={{ xs: 12 }}>
-        <NewJobFormInstructions />
+        <NewJobFormInstructions
+          ligandsEnabled={config.enableOpenmmLigands === 'true'}
+        />
       </Grid>
 
       <PipelineSchematic
@@ -378,6 +330,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
           ) : (
             <Formik
               initialValues={initialValues}
+              validate={validateLigands}
               validationSchema={
                 useExampleData ? undefined : BilboMDClassicJobSchema
               }
@@ -553,8 +506,6 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                           void setFieldValue('rg_min', '')
                           void setFieldValue('rg_max', '')
                           void setFieldValue('num_conf', '')
-                          setPdbWarning('')
-                          setPdbInfo('')
                           setSaxsData([])
                           setGuinierRegion(null)
                           setSuggestedRgMax(null)
@@ -659,14 +610,15 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                               errorMessage={
                                 errors.pdb_file ? errors.pdb_file : ''
                               }
-                              infoMessage={pdbInfo}
-                              warningMessage={pdbWarning}
                               fileType=" *.pdb or *.cif"
                               fileExt=".pdb,.cif"
                               existingFileName={
                                 useExampleData ? 'example.pdb' : undefined
                               }
-                              onFileChange={checkStructure}
+                            />
+                            <StructureFeedback
+                              error={submitError}
+                              clearError={() => setSubmitError(null)}
                             />
                           </Grid>
                         </Grid>

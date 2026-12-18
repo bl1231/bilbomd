@@ -34,6 +34,7 @@ data:
   CP2CFS_SCRIPT: '{{ .Values.cfs_dir }}/{{ .Values.nersc_repo }}/{{ .Values.scripts }}/copy-back-to-cfs.sh'
   ENABLE_BILBOMD_SANS: 'false'
   ALLOW_RCSB_LIGAND_LOOKUPS: {{ .Values.env.ALLOW_RCSB_LIGAND_LOOKUPS | quote }}
+  ENABLE_OPENMM_LIGANDS: {{ .Values.env.ENABLE_OPENMM_LIGANDS | quote }}
   ENABLE_BILBOMD_MULTI: 'false'
   ENABLE_BILBOMD_ALPHAFOLD: 'true'
   ENABLE_HOME_PAGE_ALERT: 'false'

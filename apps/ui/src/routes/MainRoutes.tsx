@@ -31,6 +31,9 @@ const ResubmitJob = Loadable(
 const NewAutoJob = Loadable(
   lazy(() => import('features/autojob/NewAutoJobForm'))
 )
+const ResubmitSANSJob = Loadable(
+  lazy(() => import('features/sansjob/ResubmitSANSJobForm'))
+)
 const ResubmitAutoJob = Loadable(
   lazy(() => import('features/autojob/ResubmitAutoJobForm'))
 )
@@ -194,9 +197,10 @@ const ProtectedMainRoutes = {
                       element: <NewBioEmuJob />
                     },
                     {
-                      path: 'jobs/sans',
-                      element: <NewSANSJob />
+                      path: 'jobs/sans/resubmit/:id',
+                      element: <ResubmitSANSJob />
                     },
+                    { path: 'jobs/sans', element: <NewSANSJob /> },
                     {
                       path: 'jobs/scoper',
                       element: <NewScoperJob />

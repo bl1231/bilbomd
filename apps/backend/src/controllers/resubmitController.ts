@@ -42,6 +42,23 @@ const checkFiles = async (req: Request, res: Response) => {
       }
     }
 
+    const saved = job.openmm_parameters?.ligands ?? []
+    if (saved.length) {
+      const ligand_files: Record<string, boolean> = {}
+      for (const { resname, sdf_file } of saved) {
+        if (
+          !/^[A-Z0-9]{1,3}$/.test(resname) ||
+          !/^[\w.-]+\.sdf$/i.test(sdf_file)
+        )
+          continue
+        const stats = await fs
+          .lstat(path.join(uploadFolder, job.uuid, sdf_file))
+          .catch(() => undefined)
+        ligand_files[resname] = stats?.isFile() ?? false
+      }
+      res.status(200).json({ ...fileStatus, ligand_files })
+      return
+    }
     res.status(200).json(fileStatus)
   } catch (error) {
     logger.error(`Error checking files for job ${id}: ${error}`)

@@ -1,6 +1,7 @@
 export interface SubmitError {
   message: string
   details: string[]
+  ligand?: string
 }
 
 interface ApiErrorBody {
@@ -30,15 +31,27 @@ export const getSubmitError = (
       ? body.message
       : fallback
 
-  const details = Array.isArray(body.errors)
-    ? body.errors
-        .map((e) =>
-          typeof e === 'object' && e !== null && 'message' in e
-            ? (e as { message?: unknown }).message
-            : undefined
-        )
-        .filter((m): m is string => typeof m === 'string' && m.trim() !== '')
-    : []
-
-  return { message, details: [...new Set(details)] }
+  const details = new Set<string>()
+  let ligand: string | undefined
+  const errors: unknown[] = Array.isArray(body.errors) ? body.errors : []
+  for (const entry of errors) {
+    if (typeof entry !== 'object' || entry === null) continue
+    if (
+      'message' in entry &&
+      typeof entry.message === 'string' &&
+      entry.message.trim() &&
+      entry.message !== message
+    ) {
+      details.add(entry.message)
+    }
+    if (
+      'path' in entry &&
+      entry.path === 'sdf_files' &&
+      'resname' in entry &&
+      typeof entry.resname === 'string'
+    ) {
+      ligand ??= entry.resname
+    }
+  }
+  return { message, details: [...details], ...(ligand && { ligand }) }
 }

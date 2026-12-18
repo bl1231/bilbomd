@@ -5,3 +5,4 @@ cfs_dir: /global/cfs/cdirs
 pscratch: /pscratch/sd/s/sclassen
 env:
   ALLOW_RCSB_LIGAND_LOOKUPS: 'true'
+  ENABLE_OPENMM_LIGANDS: 'false'

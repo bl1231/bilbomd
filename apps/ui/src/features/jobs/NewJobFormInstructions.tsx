@@ -11,7 +11,11 @@ import {
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
 import { useState } from 'react'
 
-const NewJobFormInstructions = () => {
+const NewJobFormInstructions = ({
+  ligandsEnabled = false
+}: {
+  ligandsEnabled?: boolean
+}) => {
   const [expanded, setExpanded] = useState(false)
 
   const handleChange = () => {
@@ -71,9 +75,19 @@ const NewJobFormInstructions = () => {
           <br />
         </Typography>
         <Typography sx={{ mx: 1, my: 2 }}>
-          Use <b>BilboMD Classic</b> if you want more control over the inputs.
-          For example, if you have DNA, RNA, or other ligands and
-          post-translational modifications then you should use{' '}
+          Use <b>BilboMD Classic</b> if you want more control over the inputs.{' '}
+          {ligandsEnabled ? (
+            <>
+              For OpenMM, select a PDB or mmCIF structure to see detected
+              ligands and cofactors. Supply one SDF per residue name where
+              requested. For systems that require CHARMM parameters, use{' '}
+            </>
+          ) : (
+            <>
+              For example, if you have DNA, RNA, or other ligands and
+              post-translational modifications then you should use{' '}
+            </>
+          )}
           <Link
             href="https://www.charmm-gui.org/"
             target="_blank"
@@ -81,7 +95,7 @@ const NewJobFormInstructions = () => {
           >
             CHARMM-GUI
           </Link>{' '}
-          to paramaterize your input model. If you want to choose the fixed and
+          to parameterize your input model. If you want to choose the fixed and
           rigid bodies yourself, then maybe <b>BilboMD Classic</b> is right for
           you. <br />
         </Typography>

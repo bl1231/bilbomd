@@ -1,4 +1,5 @@
 import { mixed, string } from 'yup'
+import { inspectStructure } from 'features/ligands/ligandInput'
 import {
   isQUnits,
   Q_UNITS,
@@ -262,13 +263,21 @@ export const pdbOrCifResidueCheck = () =>
     const result = isCif
       ? await cifHasAllowedResiduesOnly(file)
       : await hasAllowedResiduesOnly(file)
-    if (!result.valid) {
+    const ligandNames = this.parent?.ligandInput
+      ? new Set((await inspectStructure(file)).rows.map((row) => row.name))
+      : undefined
+    const unsupported = result.unsupportedResidues.filter(
+      (name) => !ligandNames?.has(name)
+    )
+    if (unsupported.length) {
       return this.createError({
-        message: unsupportedResiduesMessage(result.unsupportedResidues)
+        message: unsupportedResiduesMessage(unsupported)
       })
     }
     // Like the backend, only PDB files are checked for shared numbers
-    const shared = isCif ? [] : await findSharedResidueNumbersInFile(file)
+    const shared = isCif
+      ? []
+      : await findSharedResidueNumbersInFile(file, ligandNames)
     if (shared.length > 0) {
       return this.createError({ message: sharedResidueNumbersMessage(shared) })
     }

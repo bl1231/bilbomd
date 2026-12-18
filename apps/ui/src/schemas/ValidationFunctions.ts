@@ -280,10 +280,11 @@ const isRNA = async (
 // Residues sharing a chain and residue number, as findSharedResidueNumbers
 // describes them. Empty when the file cannot be read.
 const findSharedResidueNumbersInFile = async (
-  file: File
+  file: File,
+  ligandNames?: ReadonlySet<string>
 ): Promise<string[]> => {
   const text = await readText(file)
-  return text === null ? [] : findSharedResidueNumbers(text)
+  return text === null ? [] : findSharedResidueNumbers(text, ligandNames)
 }
 
 // PAE files run to 120 MB and Formik re-validates every field on each change,

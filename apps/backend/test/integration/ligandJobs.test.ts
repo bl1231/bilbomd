@@ -118,7 +118,7 @@ const checkSaved = async (response: request.Response, content = sdf) => {
 }
 
 describe('multipart ligand submission', () => {
-  test('saves the signed-in owner on the dedicated SANS route', async () => {
+  test('a signed-in SANS owner can check which SDFs can be reused', async () => {
     const owner = { username: 'testuser', email: 'testuser@example.com' }
     const accessToken = jwt.sign(
       { UserInfo: { ...owner, roles: ['User'] } },
@@ -131,6 +131,19 @@ describe('multipart ligand submission', () => {
     await checkSaved(res)
     const job = await Job.findOne({ uuid: res.body.uuid }).lean()
     expect(job?.user).toMatchObject(owner)
+
+    const check = () =>
+      request(app)
+        .get('/api/v1/jobs/' + res.body.jobid + '/check-files')
+        .set('Authorization', 'Bearer ' + accessToken)
+        .expect(200)
+    expect((await check()).body).toMatchObject({
+      pdb_file: true,
+      dat_file: true,
+      ligand_files: { LIG: true }
+    })
+    await fs.unlink(path.join(base, res.body.uuid, 'LIG.sdf'))
+    expect((await check()).body.ligand_files).toEqual({ LIG: false })
   })
 
   test('stores an explicit empty list for a ligand-free OpenMM structure', async () => {

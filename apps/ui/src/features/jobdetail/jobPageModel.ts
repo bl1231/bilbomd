@@ -41,7 +41,8 @@ export const analysisTabs = (jobType: JobType): AnalysisTab[] => {
 const RESUBMIT_ROUTES: Partial<Record<JobType, string>> = {
   pdb: 'classic',
   crd: 'classic',
-  auto: 'auto'
+  auto: 'auto',
+  sans: 'sans'
 }
 
 export const resubmitPathFor = (

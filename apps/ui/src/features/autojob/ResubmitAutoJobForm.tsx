@@ -1,4 +1,12 @@
-import { ReactNode, useState } from 'react'
+import { StructureFeedback } from 'features/ligands/StructureFeedback'
+import {
+  initialLigandInput,
+  appendLigands,
+  validateLigands,
+  ligandProblem
+} from 'features/ligands/ligandInput'
+import { useState } from 'react'
+import { TITLE_MAX_LENGTH } from 'schemas/titleSchema'
 import {
   Box,
   Button,
@@ -7,7 +15,6 @@ import {
   AlertTitle,
   Paper
 } from '@mui/material'
-import LaunchIcon from '@mui/icons-material/Launch'
 import Grid from '@mui/material/Grid'
 import { Link as RouterLink, useParams, useNavigate } from 'react-router'
 import { Form, Formik, Field } from 'formik'
@@ -21,11 +28,6 @@ import {
 import SendIcon from '@mui/icons-material/Send'
 import AutoJobFormInstructions from './AutoJobFormInstructions'
 import { BilboMDAutoJobSchema } from 'schemas/BilboMDAutoJobSchema'
-import {
-  detectGaffCofactors,
-  detectMetalCofactors,
-  isPlddtColumnAllZero
-} from 'schemas/ValidationFunctions'
 import { Debug } from 'components/Debug'
 import LinearProgress from '@mui/material/LinearProgress'
 import HeaderBox from 'components/HeaderBox'
@@ -57,8 +59,6 @@ const ResubmitAutoJobForm = () => {
     setIsPerlmutterUnavailable(isUnavailable)
   }
   const [mdEngine] = useState<'charmm' | 'openmm'>('openmm')
-  const [pdbWarning, setPdbWarning] = useState<ReactNode>('')
-  const [pdbInfo, setPdbInfo] = useState<string>('')
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
 
   // RTK Query to fetch the configuration
@@ -79,42 +79,36 @@ const ResubmitAutoJobForm = () => {
 
   // RTK Query to check if the files are still on disk and available for reuse
   const fileCheckQuery = useCheckJobFilesQuery(jobdata?.mongo.id ?? '', {
+    refetchOnMountOrArgChange: true,
     skip: !jobdata?.mongo.id
   })
 
   // Are we running on NERSC?
   const useNersc = config?.useNersc?.toLowerCase() === 'true'
 
-  // Grouped early return for loading and error states
-  {
-    // Loading states
-    if (
-      configIsLoading ||
-      jobIsLoading ||
-      !jobdata ||
-      !config ||
-      !fileCheckQuery ||
-      !fileCheckQuery.data
-    ) {
-      return <LinearProgress />
-    }
-    // Error states
-    if (configError)
-      return <Alert severity="error">Error loading configuration</Alert>
+  if (configError)
+    return <Alert severity="error">Error loading configuration</Alert>
 
-    if (jobIsError)
-      return <Alert severity="error">Error retrieving parent job info</Alert>
-    if (fileCheckQuery.error) {
-      const fileCheckError = fileCheckQuery.error
-      return (
-        <Alert severity="error">
-          Error checking job files:{' '}
-          {'message' in fileCheckError
-            ? fileCheckError.message
-            : 'Unknown error'}
-        </Alert>
-      )
-    }
+  if (jobIsError)
+    return <Alert severity="error">Error retrieving parent job info</Alert>
+  if (fileCheckQuery.error) {
+    const fileCheckError = fileCheckQuery.error
+    return (
+      <Alert severity="error">
+        Error checking job files:{' '}
+        {'message' in fileCheckError ? fileCheckError.message : 'Unknown error'}
+      </Alert>
+    )
+  }
+  if (
+    configIsLoading ||
+    jobIsLoading ||
+    !jobdata ||
+    !config ||
+    fileCheckQuery.isFetching ||
+    !fileCheckQuery.data
+  ) {
+    return <LinearProgress />
   }
 
   const job = jobdata
@@ -129,12 +123,13 @@ const ResubmitAutoJobForm = () => {
 
   const initialValues: BilboMDAutoJobFormValues = {
     bilbomd_mode: 'auto',
-    title: 'resubmit-' + jobMongo.title,
-    pdb_file: jobMongo.pdb_file ?? '',
+    title: ('resubmit-' + jobMongo.title).slice(0, TITLE_MAX_LENGTH),
+    pdb_file: fileCheckData?.pdb_file ? (jobMongo.pdb_file ?? '') : '',
     pae_file: jobMongo.pae_file ?? '',
     dat_file: jobMongo.data_file ?? '',
     q_units: 'auto',
-    md_engine: 'openmm'
+    md_engine: 'openmm',
+    ligandInput: initialLigandInput(config)
   }
 
   const onSubmit = async (values: BilboMDAutoJobFormValues) => {
@@ -143,6 +138,7 @@ const ResubmitAutoJobForm = () => {
     form.append('bilbomd_mode', values.bilbomd_mode)
     form.append('title', values.title)
     form.append('md_engine', values.md_engine)
+    appendLigands(form, values)
 
     form.append('resubmit', 'true')
     if (job?.mongo.id) {
@@ -186,7 +182,14 @@ const ResubmitAutoJobForm = () => {
     const hasDAT = values.dat_file instanceof File || reuseFlags?.dat_file
     const hasPAE = values.pae_file instanceof File || reuseFlags?.pae_file
     const hasTitle = values.title.trim() !== ''
-    return !isPerlmutterUnavailable && hasPDB && hasDAT && hasPAE && hasTitle
+    return (
+      !ligandProblem(values) &&
+      !isPerlmutterUnavailable &&
+      hasPDB &&
+      hasDAT &&
+      hasPAE &&
+      hasTitle
+    )
   }
 
   const content = (
@@ -219,6 +222,7 @@ const ResubmitAutoJobForm = () => {
           ) : (
             <Formik
               initialValues={initialValues}
+              validate={validateLigands}
               validationSchema={BilboMDAutoJobSchema}
               onSubmit={onSubmit}
             >
@@ -263,83 +267,16 @@ const ResubmitAutoJobForm = () => {
                         setFieldTouched={setFieldTouched}
                         error={errors.pdb_file && touched.pdb_file}
                         errorMessage={errors.pdb_file ? errors.pdb_file : ''}
-                        infoMessage={pdbInfo}
-                        warningMessage={pdbWarning}
-                        fileType="AlphaFold2 *.pdb"
-                        fileExt=".pdb"
-                        onFileChange={async (file: File) => {
-                          const [gaffFound, metalFound, plddtAllZero] =
-                            await Promise.all([
-                              detectGaffCofactors(file),
-                              detectMetalCofactors(file),
-                              isPlddtColumnAllZero(file)
-                            ])
-                          setPdbInfo(
-                            gaffFound.length > 0
-                              ? `The following molecules will be automatically parameterized using GAFF2 for OpenMM: ${gaffFound.join(', ')}`
-                              : ''
-                          )
-                          const metalWarning =
-                            metalFound.length > 0 ? (
-                              <Box>
-                                The following metal-containing residues have no
-                                force-field parameters and will be removed
-                                before MD: {metalFound.join(', ')}. If these
-                                residues are important for your system, consider
-                                using{' '}
-                                <Button
-                                  href="https://charmm-gui.org/"
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  size="small"
-                                  variant="outlined"
-                                  color="info"
-                                  endIcon={<LaunchIcon />}
-                                  sx={{
-                                    textTransform: 'none',
-                                    py: 0,
-                                    px: 0.75,
-                                    minHeight: 0,
-                                    fontSize: 'inherit',
-                                    lineHeight: 'inherit',
-                                    verticalAlign: 'baseline'
-                                  }}
-                                >
-                                  CHARMM-GUI
-                                </Button>{' '}
-                                to properly parameterize your structure, then
-                                submit a Classic job with CRD and PSF files
-                                using the CHARMM engine option.
-                              </Box>
-                            ) : null
-                          const plddtWarning = plddtAllZero ? (
-                            <Box>
-                              All B-factor (pLDDT) values in this structure are
-                              zero. If your PAE JSON is AlphaFold3-style
-                              (contains per-atom pLDDT), BilboMD will recover
-                              pLDDT automatically; otherwise no rigid bodies
-                              will be defined and your model will not be flexed.
-                              Consider re-uploading a structure that retains
-                              pLDDT in the B-factor column.
-                            </Box>
-                          ) : null
-                          setPdbWarning(
-                            metalWarning || plddtWarning ? (
-                              <Box
-                                sx={{
-                                  display: 'flex',
-                                  flexDirection: 'column',
-                                  gap: 1
-                                }}
-                              >
-                                {metalWarning}
-                                {plddtWarning}
-                              </Box>
-                            ) : (
-                              ''
-                            )
-                          )
-                        }}
+                        fileType="AlphaFold *.pdb or *.cif"
+                        fileExt=".pdb,.cif"
+                      />
+                      <StructureFeedback
+                        auto
+                        jobId={job.mongo.id}
+                        saved={jobMongo.openmm_parameters?.ligands}
+                        available={fileCheckData?.ligand_files}
+                        error={submitError}
+                        clearError={() => setSubmitError(null)}
                       />
                     </Grid>
 

@@ -1,6 +1,14 @@
-import { useState } from 'react'
-import type { ReactNode } from 'react'
-import { parseCifAtomSite } from '@bilbomd/bilbomd-types'
+import { StructureFeedback } from 'features/ligands/StructureFeedback'
+import {
+  initialLigandInput,
+  appendLigands,
+  validateLigands,
+  ligandProblem
+} from 'features/ligands/ligandInput'
+import { useRef, useState } from 'react'
+import type { FileCheckResult } from 'types/jobCheckResults'
+import { ResubmitConstraints } from 'features/jobs/ResubmitConstraints'
+import { parseCifAtomSite, type BilboMDSANSDTO } from '@bilbomd/bilbomd-types'
 import {
   Box,
   Button,
@@ -11,7 +19,6 @@ import {
   Slider,
   Chip
 } from '@mui/material'
-import LaunchIcon from '@mui/icons-material/Launch'
 import Grid from '@mui/material/Grid'
 import { Form, Formik, Field } from 'formik'
 import FileSelect from 'features/jobs/FileSelect'
@@ -22,6 +29,7 @@ import {
 } from 'slices/jobsApiSlice'
 import { useAddNewPublicSANSJobMutation } from 'slices/publicJobsApiSlice'
 import SendIcon from '@mui/icons-material/Send'
+import { TITLE_MAX_LENGTH } from 'schemas/titleSchema'
 import { BilboMDSANSJobSchema } from 'schemas/BilboMDSANSJobSchema'
 import { sansExpdataSchema } from 'schemas/ExpdataSchema'
 import { Debug } from 'components/Debug'
@@ -34,10 +42,6 @@ import NewSANSJobFormInstructions from './NewSANSJobFormInstructions'
 import NerscStatusChecker from 'features/nersc/NerscStatusChecker'
 import { useGetConfigsQuery } from 'slices/configsApiSlice'
 import ChainDeuterationSlider from './ChainDeuterationSlider'
-import {
-  detectGaffCofactors,
-  detectMetalCofactors
-} from 'schemas/ValidationFunctions'
 import PublicJobSuccessAlert from 'features/public/PublicJobSuccessAlert'
 import JobSuccessAlert from 'features/jobs/JobSuccessAlert'
 import SANSPipelineSchematic from './SANSPipelineSchematic'
@@ -47,6 +51,9 @@ import SubmitErrorAlert from 'components/SubmitErrorAlert'
 
 type NewJobFormProps = {
   mode?: 'authenticated' | 'anonymous'
+  original?: BilboMDSANSDTO
+  files?: FileCheckResult
+  savedStructure?: string
 }
 
 const PipelineSchematic = () => (
@@ -60,11 +67,47 @@ const PipelineSchematic = () => (
   </Grid>
 )
 
-const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
+const parsePDBFile = (fileContent: string): string[] => {
+  const lines = fileContent.split('\n')
+  const chainIdsSet: Set<string> = new Set()
+  lines.forEach((line) => {
+    if (line.startsWith('ATOM') || line.startsWith('HETATM')) {
+      const chainId = line.substring(21, 22).trim()
+      if (chainId) chainIdsSet.add(chainId)
+    }
+  })
+  return Array.from(chainIdsSet)
+}
+
+const parseCIFFile = (fileContent: string): string[] => {
+  const parsed = parseCifAtomSite(fileContent)
+  if (!parsed) return []
+  const auth = parsed.columnNames.indexOf('auth_asym_id')
+  const idx = auth === -1 ? parsed.columnNames.indexOf('label_asym_id') : auth
+  if (idx === -1) return []
+  const chainIds = new Set<string>()
+  for (const row of parsed.dataRows) {
+    const val = row[idx]
+    if (val && val !== '.' && val !== '?') chainIds.add(val)
+  }
+  return Array.from(chainIds)
+}
+
+const chainIdsFrom = (filename: string, text: string) =>
+  /\.cif$/i.test(filename) ? parseCIFFile(text) : parsePDBFile(text)
+
+const NewSANSJob = ({
+  mode = 'authenticated',
+  original,
+  savedStructure,
+  files
+}: NewJobFormProps) => {
   useTitle(
     mode === 'anonymous'
       ? 'BilboMD: New SANS Job (anonymous)'
-      : 'BilboMD: New SANS Job'
+      : original
+        ? 'BilboMD: Resubmit SANS Job'
+        : 'BilboMD: New SANS Job'
   )
 
   const [addNewSANSJob, { isSuccess: isAuthSuccess, data: authJobResponse }] =
@@ -97,11 +140,14 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
 
   const [calculateAutoRg, { isLoading }] = useCalculateAutoRgMutation()
   const [isPerlmutterUnavailable, setIsPerlmutterUnavailable] = useState(false)
-  const [chainIds, setChainIds] = useState<string[]>([])
+  const selectedStructure = useRef<File | null>(null)
+  const [chainIds, setChainIds] = useState<string[]>(() =>
+    original && savedStructure
+      ? chainIdsFrom(original.pdb_file, savedStructure)
+      : (original?.deuteration_fractions?.map((entry) => entry.label) ?? [])
+  )
   const [autoRgError, setAutoRgError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
-  const [pdbInfo, setPdbInfo] = useState<string>('')
-  const [pdbWarning, setPdbWarning] = useState<ReactNode>('')
 
   const {
     data: config,
@@ -123,23 +169,36 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
   }
 
   const initialValues: NewSANSJobFormValues = {
-    title: '',
-    pdb_file: '',
-    dat_file: '',
-    rg: 0,
-    rg_min: 0,
-    rg_max: 0,
+    title: original
+      ? ('resubmit_' + original.title).slice(0, TITLE_MAX_LENGTH)
+      : '',
+    pdb_file: files?.pdb_file && original ? original.pdb_file : '',
+    dat_file: files?.dat_file && original ? original.data_file : '',
+    rg: original?.rg ?? 0,
+    rg_min: original?.rg_min ?? 0,
+    rg_max: original?.rg_max ?? 0,
     constraints: null,
-    d2o_fraction: 100,
-    md_engine: 'openmm'
+    d2o_fraction: original?.d2o_fraction ?? 100,
+    md_engine: 'openmm',
+    ligandInput: initialLigandInput(config)
   }
 
+  for (const entry of original?.deuteration_fractions ?? []) {
+    initialValues[`deuteration_fraction_${entry.label}`] = entry.fraction
+  }
   const onSubmit = async (values: NewSANSJobFormValues) => {
     setSubmitError(null)
     const form = new FormData()
     form.append('title', values.title)
-    form.append('pdb_file', values.pdb_file)
-    form.append('dat_file', values.dat_file)
+    if (original) {
+      form.append('resubmit', 'true')
+      form.append('original_job_id', original.id)
+    }
+    for (const field of ['pdb_file', 'dat_file'] as const) {
+      const selected = values[field]
+      if (selected instanceof File) form.append(field, selected)
+      else if (original && files?.[field]) form.append('reuse_' + field, 'true')
+    }
     form.append('rg', values.rg.toString())
     form.append('rg_min', values.rg_min.toString())
     form.append('rg_max', values.rg_max.toString())
@@ -149,13 +208,12 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
     form.append('d2o_fraction', values.d2o_fraction.toString())
     form.append('bilbomd_mode', 'sans')
     form.append('md_engine', values.md_engine)
+    appendLigands(form, values)
 
     chainIds.forEach((chainId) => {
       const key =
         `deuteration_fraction_${chainId}` as keyof NewSANSJobFormValues
-      if (key in values) {
-        form.append(key, values[key]!.toString())
-      }
+      form.append(key, String(values[key] ?? 0))
     })
 
     try {
@@ -168,31 +226,6 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
     }
   }
 
-  const parsePDBFile = (fileContent: string): string[] => {
-    const lines = fileContent.split('\n')
-    const chainIdsSet: Set<string> = new Set()
-    lines.forEach((line) => {
-      if (line.startsWith('ATOM') || line.startsWith('HETATM')) {
-        const chainId = line.substring(21, 22).trim()
-        if (chainId) chainIdsSet.add(chainId)
-      }
-    })
-    return Array.from(chainIdsSet)
-  }
-
-  const parseCIFFile = (fileContent: string): string[] => {
-    const parsed = parseCifAtomSite(fileContent)
-    if (!parsed) return []
-    const idx = parsed.columnNames.indexOf('auth_asym_id')
-    if (idx === -1) return []
-    const chainIds = new Set<string>()
-    for (const row of parsed.dataRows) {
-      const val = row[idx]
-      if (val && val !== '.' && val !== '?') chainIds.add(val)
-    }
-    return Array.from(chainIds)
-  }
-
   const isFormValid = (values: NewSANSJobFormValues) => {
     const hasValidDeuteration = chainIds.every(
       (chainId) =>
@@ -201,11 +234,13 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
     )
 
     return (
+      !ligandProblem(values) &&
       !isPerlmutterUnavailable &&
       values.title !== '' &&
       values.pdb_file !== '' &&
       values.dat_file !== '' &&
       values.constraints !== null &&
+      chainIds.length > 0 &&
       values.d2o_fraction >= 0 &&
       values.d2o_fraction <= 100 &&
       hasValidDeuteration
@@ -224,7 +259,9 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
       <Grid size={{ xs: 12 }}>
         <HeaderBox>
           <Box sx={{ display: 'flex', alignItems: 'center' }}>
-            <Typography>BilboMD SANS Job Form</Typography>
+            <Typography>
+              {original ? 'Resubmit BilboMD SANS Job' : 'BilboMD SANS Job Form'}
+            </Typography>
             <Typography
               component="span"
               sx={{ color: 'yellow', ml: 1 }}
@@ -238,17 +275,18 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
             mode === 'anonymous' && publicJobResponse ? (
               <PublicJobSuccessAlert
                 jobResponse={publicJobResponse}
-                jobType="Auto"
+                jobType="SANS"
               />
             ) : authSuccessResponse ? (
               <JobSuccessAlert
                 jobResponse={authSuccessResponse}
-                jobType="Auto"
+                jobType="SANS"
               />
             ) : null
           ) : (
             <Formik<NewSANSJobFormValues>
               initialValues={initialValues}
+              validate={validateLigands}
               validationSchema={BilboMDSANSJobSchema}
               onSubmit={onSubmit}
             >
@@ -286,6 +324,9 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
                       <Field
                         name="pdb_file"
                         id="pdb-file-upload"
+                        existingFileName={
+                          files?.pdb_file ? original?.pdb_file : undefined
+                        }
                         as={FileSelect}
                         title="Select File"
                         disabled={isSubmitting}
@@ -293,74 +334,31 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
                         setFieldTouched={setFieldTouched}
                         error={errors.pdb_file && touched.pdb_file}
                         errorMessage={errors.pdb_file ? errors.pdb_file : ''}
-                        infoMessage={pdbInfo}
-                        warningMessage={pdbWarning}
                         fileType="Starting PDB or CIF file *.pdb, *.cif"
                         fileExt=".pdb,.cif"
-                        onFileChange={async (selectedFile: File) => {
-                          const isCif = selectedFile.name
-                            .toLowerCase()
-                            .endsWith('.cif')
-                          const reader = new FileReader()
-                          reader.onload = (e) => {
-                            const content = e.target?.result as string
-                            setChainIds(
-                              isCif
-                                ? parseCIFFile(content)
-                                : parsePDBFile(content)
-                            )
-                          }
-                          reader.readAsText(selectedFile)
-
-                          if (!isCif) {
-                            const [gaffFound, metalFound] = await Promise.all([
-                              detectGaffCofactors(selectedFile),
-                              detectMetalCofactors(selectedFile)
-                            ])
-                            setPdbInfo(
-                              gaffFound.length > 0
-                                ? `The following molecules will be automatically parameterized using GAFF2 for OpenMM: ${gaffFound.join(', ')}`
-                                : ''
-                            )
-                            setPdbWarning(
-                              metalFound.length > 0 ? (
-                                <>
-                                  The following metal-containing residues have
-                                  no force-field parameters and will be removed
-                                  before MD: {metalFound.join(', ')}. If these
-                                  residues are important for your system,
-                                  consider using{' '}
-                                  <Button
-                                    href="https://charmm-gui.org/"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    size="small"
-                                    variant="outlined"
-                                    color="info"
-                                    endIcon={<LaunchIcon />}
-                                    sx={{
-                                      textTransform: 'none',
-                                      py: 0,
-                                      px: 0.75,
-                                      minHeight: 0,
-                                      fontSize: 'inherit',
-                                      lineHeight: 'inherit',
-                                      verticalAlign: 'baseline'
-                                    }}
-                                  >
-                                    CHARMM-GUI
-                                  </Button>{' '}
-                                  to properly parameterize your structure.
-                                </>
-                              ) : (
-                                ''
-                              )
-                            )
-                          } else {
-                            setPdbInfo('')
-                            setPdbWarning('')
-                          }
+                        onFileChange={(selectedFile: File) => {
+                          selectedStructure.current = selectedFile
+                          setChainIds([])
+                          setSubmitError(null)
+                          void selectedFile
+                            .text()
+                            .then((text) => {
+                              if (selectedStructure.current === selectedFile)
+                                setChainIds(
+                                  chainIdsFrom(selectedFile.name, text)
+                                )
+                            })
+                            .catch(() => {
+                              // File validation displays the read error.
+                            })
                         }}
+                      />
+                      <StructureFeedback
+                        jobId={original?.id}
+                        saved={original?.openmm_parameters?.ligands}
+                        available={files?.ligand_files}
+                        error={submitError}
+                        clearError={() => setSubmitError(null)}
                       />
                     </Grid>
 
@@ -369,6 +367,9 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
                       <Field
                         name="dat_file"
                         id="dat-file-upload"
+                        existingFileName={
+                          files?.dat_file ? original?.data_file : undefined
+                        }
                         as={FileSelect}
                         title="Select File"
                         disabled={isSubmitting || isLoading}
@@ -501,16 +502,28 @@ const NewSANSJob = ({ mode = 'authenticated' }: NewJobFormProps) => {
                       >
                         MD constraints
                       </Typography>
-                      <ConstraintsFileField
-                        name="constraints"
-                        jiffyLinks={
-                          mode === 'anonymous' ? 'public' : 'dashboard'
-                        }
-                        mode="pdb"
-                        structureFile={values.pdb_file as File | string}
-                        engine={values.md_engine}
-                        disabled={isSubmitting}
-                      />
+                      {original ? (
+                        <ResubmitConstraints
+                          jobId={original.id}
+                          mode="pdb"
+                          structure={values.pdb_file}
+                          constFileName={original.const_inp_file}
+                          mdConstraints={original.md_constraints}
+                          engine={values.md_engine}
+                          disabled={isSubmitting}
+                        />
+                      ) : (
+                        <ConstraintsFileField
+                          name="constraints"
+                          jiffyLinks={
+                            mode === 'anonymous' ? 'public' : 'dashboard'
+                          }
+                          mode="pdb"
+                          structureFile={values.pdb_file}
+                          engine={values.md_engine}
+                          disabled={isSubmitting}
+                        />
+                      )}
                     </Box>
 
                     {/* D2O Fraction Slider */}

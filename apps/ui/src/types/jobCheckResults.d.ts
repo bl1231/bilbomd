@@ -1,4 +1,5 @@
 export interface FileCheckResult {
+  ligand_files?: Record<string, boolean>
   psf_file?: boolean
   crd_file?: boolean
   pdb_file?: boolean
