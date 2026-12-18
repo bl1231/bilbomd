@@ -54,7 +54,9 @@ const runAutoRg = async (DBjob: IBilboMDAutoJob): Promise<void> => {
       message: reason ?? getErrorMessage(error)
     })
     await fs.remove(tempOutputFile)
-    throw error
+    // runPipelineStep's handleError rewrites the step message from the thrown
+    // error, so carry the reason in it
+    throw reason ? new Error(reason, { cause: error }) : error
   }
 
   try {

@@ -115,7 +115,7 @@ describe('NewJobForm AutoRg', () => {
       status: 422,
       data: {
         message:
-          'No acceptable Guinier region was found in the SAXS data. You can still submit the job: enter Rg Min and Rg Max yourself.',
+          'No acceptable Guinier region was found in the SAXS data. You can still submit the job: enter Rg, Rg Min and Rg Max yourself.',
         reason: 'no_guinier_region'
       }
     })
@@ -123,8 +123,16 @@ describe('NewJobForm AutoRg', () => {
     const alert = (
       await screen.findByText(/No acceptable Guinier region/)
     ).closest('[role="alert"]')
-    expect(alert).toHaveTextContent('enter Rg Min and Rg Max yourself')
+    expect(alert).toHaveTextContent('enter Rg, Rg Min and Rg Max yourself')
     expect(screen.getByLabelText('Rg Min')).toHaveValue('')
+
+    // The backend requires rg too, so the form asks for it
+    const rgField = screen.getByLabelText('Rg')
+    expect(rgField).toHaveValue('')
+    await user.type(rgField, '26')
+    await user.tab()
+    expect(rgField).toHaveValue('26')
+    expect(rgField).not.toHaveAttribute('aria-invalid', 'true')
 
     await user.type(screen.getByLabelText('Rg Min'), '25')
     await user.type(screen.getByLabelText('Rg Max'), '39')
@@ -136,5 +144,21 @@ describe('NewJobForm AutoRg', () => {
         'true'
       )
     )
+  })
+
+  it('keeps the Rg field hidden while AutoRg fills it in', async () => {
+    const user = userEvent.setup()
+    render(<NewJobForm />, { wrapper: MemoryRouter })
+    const datInput = document.getElementById(
+      'dat_file-file-upload'
+    ) as HTMLInputElement
+    await user.upload(datInput, new File(['0.01 1 0.1'], 'data.dat'))
+    await waitFor(() => expect(autoRg.requested).toBe(true))
+    autoRg.resolve({ rg: 30, rg_min: 24, rg_max: 45, qmin: 0.01, qmax: 0.03 })
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Rg Max')).toHaveValue('45')
+    )
+    expect(screen.queryByLabelText('Rg')).not.toBeInTheDocument()
   })
 })

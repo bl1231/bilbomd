@@ -46,12 +46,13 @@ export const parseAutoRgFailure = (
 // What the user can do instead, by where AutoRg was needed
 export const AUTORG_HINTS = {
   // Classic and SANS forms, which have Rg Min / Rg Max fields
-  form: 'You can still submit the job: enter Rg Min and Rg Max yourself.',
-  // API submissions of Classic jobs, which may send rg_min / rg_max
-  api: 'Provide rg_min and rg_max in the request to submit the job anyway.',
+  form: 'You can still submit the job: enter Rg, Rg Min and Rg Max yourself.',
+  // API submissions of Classic jobs: AutoRg is skipped only when all three
+  // values are sent (see maybeAutoCalculateRg)
+  api: 'Provide rg, rg_min and rg_max in the request to submit the job anyway.',
   // Job types that always estimate Rg from the data
   automatic:
-    'This job type needs an automatic Rg estimate. A BilboMD Classic job lets you enter Rg Min and Rg Max yourself.'
+    'This job type needs an automatic Rg estimate. A BilboMD Classic job lets you enter Rg, Rg Min and Rg Max yourself.'
 } as const
 
 /**

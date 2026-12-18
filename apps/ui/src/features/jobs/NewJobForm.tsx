@@ -232,6 +232,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
       setSaxsData([])
       setSuggestedRgMax(null)
       setAutoRgError(autoRgAlert(error))
+      void setFieldValue('rg', '')
       void setFieldValue('rg_min', '')
       void setFieldValue('rg_max', '')
     }
@@ -734,6 +735,36 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                           {autoRgError.message}
                         </Alert>
                       </Box>
+                    )}
+                    {/* AutoRg could not estimate Rg, so the user types it */}
+                    {(autoRgError !== null ||
+                      Boolean(errors.rg && touched.rg)) && (
+                      <Grid
+                        sx={{
+                          my: 2,
+                          display: 'flex',
+                          width: '100%',
+                          maxWidth: '520px'
+                        }}
+                      >
+                        <Field
+                          label="Rg"
+                          fullWidth
+                          id="rg"
+                          name="rg"
+                          type="text"
+                          disabled={isSubmitting || isLoading}
+                          as={TextField}
+                          onChange={handleChange}
+                          onBlur={handleBlur}
+                          error={errors.rg && touched.rg}
+                          helperText={
+                            errors.rg && touched.rg
+                              ? errors.rg
+                              : 'Your Rg estimate in Å (between 10 and 100)'
+                          }
+                        />
+                      </Grid>
                     )}
                     <Grid
                       sx={{

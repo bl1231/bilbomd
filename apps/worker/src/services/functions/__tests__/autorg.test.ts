@@ -102,7 +102,15 @@ describe('runAutoRg', () => {
     })
     const job = makeJob()
 
-    await expect(runAutoRg(job)).rejects.toThrow('AutoRg exited with code 2')
+    // The pipeline's error handler builds the step message from this error
+    const error = await runAutoRg(job).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    expect((error as Error).message).toBe(
+      'No acceptable Guinier region was found in the SAXS data.'
+    )
+    expect((error as Error).cause).toEqual(
+      new Error('AutoRg exited with code 2')
+    )
     expect(updateStepStatusMock).toHaveBeenLastCalledWith(job, 'autorg', {
       status: 'Error',
       message: 'No acceptable Guinier region was found in the SAXS data.'

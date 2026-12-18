@@ -152,6 +152,27 @@ describe('BilboMDClassicJobSchema - num_conf', () => {
   })
 })
 
+// AutoRg fills rg in; when it cannot (no Guinier region) the user types it.
+// The backend and database both require 10-100.
+describe('BilboMDClassicJobSchema - rg', () => {
+  it('accepts values between 10 and 100', async () => {
+    await expect(
+      BilboMDClassicJobSchema.validateAt('rg', { rg: '26' })
+    ).resolves.toBe(26)
+  })
+
+  it.each([
+    ['empty, as after an AutoRg failure', ''],
+    ['zero', '0'],
+    ['below 10', '9'],
+    ['above 100', '101']
+  ])('rejects %s', async (_label, rg) => {
+    await expect(
+      BilboMDClassicJobSchema.validateAt('rg', { rg })
+    ).rejects.toThrow()
+  })
+})
+
 describe('BilboMDClassicJobSchema - rg_min', () => {
   it('accepts values between 10 and 100', async () => {
     await expect(
@@ -217,6 +238,7 @@ describe('BilboMDClassicJobSchema - conditional file fields', () => {
     title: 'Test Classic Job',
     dat_file: makeFile('data.dat'),
     num_conf: 2,
+    rg: 30,
     rg_min: 20,
     rg_max: 50
   }

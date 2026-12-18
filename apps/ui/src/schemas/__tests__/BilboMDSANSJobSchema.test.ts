@@ -165,6 +165,24 @@ describe('BilboMDSANSJobSchema - dat_file', () => {
   })
 })
 
+describe('BilboMDSANSJobSchema - rg', () => {
+  it('accepts values between 10 and 100', async () => {
+    await expect(
+      BilboMDSANSJobSchema.validateAt('rg', { rg: 26 })
+    ).resolves.toBe(26)
+  })
+
+  it.each([
+    ['the initial 0', 0],
+    ['empty, as after an AutoRg failure', ''],
+    ['above 100', 101]
+  ])('rejects %s', async (_label, rg) => {
+    await expect(
+      BilboMDSANSJobSchema.validateAt('rg', { rg })
+    ).rejects.toThrow()
+  })
+})
+
 describe('BilboMDSANSJobSchema - rg_min', () => {
   it('accepts value between 10 and 100', async () => {
     await expect(

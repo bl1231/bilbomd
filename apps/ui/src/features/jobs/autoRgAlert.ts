@@ -6,7 +6,7 @@ export interface AutoRgAlert {
 }
 
 const FALLBACK =
-  'Failed to calculate Rg from the *.dat file. Please check the file format and try again, or enter Rg Min and Rg Max yourself.'
+  'Failed to calculate Rg from the *.dat file. Please check the file format and try again, or enter Rg, Rg Min and Rg Max yourself.'
 
 /**
  * What to show when AutoRg fails. When the data simply have no usable

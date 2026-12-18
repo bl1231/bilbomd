@@ -58,3 +58,10 @@ describe('autoRgErrorResponse', () => {
     expect(autoRgErrorResponse('oops', AUTORG_HINTS.form)).toBeUndefined()
   })
 })
+
+describe('AUTORG_HINTS', () => {
+  // maybeAutoCalculateRg runs AutoRg again unless all three are sent
+  it('asks API clients for rg as well as the range', () => {
+    expect(AUTORG_HINTS.api).toContain('rg, rg_min and rg_max')
+  })
+})
