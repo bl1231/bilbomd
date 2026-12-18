@@ -279,7 +279,7 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    restart: no
+    restart: unless-stopped
     # Same UID/GID as the worker and backend, so they can delete job dirs
     user: '${UID:-1001}:${GID:-1001}'
     env_file:
@@ -324,7 +324,7 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    restart: no
+    restart: unless-stopped
     user: '${UID:-1001}:${GID:-1001}'
     environment:
       - UPLOAD_DIR=/bilbomd/uploads
@@ -359,7 +359,7 @@ services:
             - driver: nvidia
               count: 1
               capabilities: [gpu]
-    restart: no
+    restart: unless-stopped
     # Same UID/GID as the worker and backend, so they can delete job dirs
     user: '${UID:-1001}:${GID:-1001}'
     env_file:
@@ -439,6 +439,7 @@ services:
       resources:
         limits:
           cpus: '1'
+    restart: unless-stopped
     env_file:
       - path: .env.dev
     ports:
