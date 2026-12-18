@@ -7,6 +7,8 @@ export interface ConfigResponse {
   enableBilboMdBioEmu?: string
   bioemuMaxTokens?: string
   enableCharmmEngine?: string
+  enableOpenmmLigands?: string
+  allowRcsbLigandLookups?: string
   orcidAuthEnabled?: string
   [key: string]: string | undefined
 }

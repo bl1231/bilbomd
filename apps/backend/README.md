@@ -33,6 +33,12 @@ require a local file. Set `ALLOW_RCSB_LIGAND_LOOKUPS=false` on the backend
 to disable those submission lookups. The default is `true`. If a lookup fails
 or a saved file has expired, submit the corresponding SDF again.
 
+The web forms read `ENABLE_OPENMM_LIGANDS` from the backend through
+`GET /api/v1/configs`. It defaults to `false`. Set it to `true` only after
+the local worker and the NERSC OpenMM image both support job-local SDFs.
+The setting controls ligand detection and upload in the UI. It leaves the
+submission API and the separate RCSB lookup setting unchanged.
+
 ## Getting Started
 
 ### Technologies Used

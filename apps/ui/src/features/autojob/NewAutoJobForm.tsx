@@ -1,6 +1,12 @@
-import { ReactNode, useState } from 'react'
+import { StructureFeedback } from 'features/ligands/StructureFeedback'
+import {
+  initialLigandInput,
+  appendLigands,
+  validateLigands,
+  ligandProblem
+} from 'features/ligands/ligandInput'
+import { useState } from 'react'
 import { Box, Button, Typography, Alert, Paper } from '@mui/material'
-import LaunchIcon from '@mui/icons-material/Launch'
 import Grid from '@mui/material/Grid'
 import { Form, Formik, Field } from 'formik'
 import FileSelect from 'features/jobs/FileSelect'
@@ -10,11 +16,6 @@ import { useAddNewPublicJobMutation } from 'slices/publicJobsApiSlice'
 import SendIcon from '@mui/icons-material/Send'
 import NewAutoJobFormInstructions from './AutoJobFormInstructions'
 import { BilboMDAutoJobSchema } from 'schemas/BilboMDAutoJobSchema'
-import {
-  detectGaffCofactors,
-  detectMetalCofactors,
-  isPlddtColumnAllZero
-} from 'schemas/ValidationFunctions'
 import { Debug } from 'components/Debug'
 import LinearProgress from '@mui/material/LinearProgress'
 import HeaderBox from 'components/HeaderBox'
@@ -81,8 +82,6 @@ const NewAutoJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
   const [mdEngine] = useState<'charmm' | 'openmm'>('openmm')
   const [useExampleData, setUseExampleData] = useState(false)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
-  const [pdbWarning, setPdbWarning] = useState<ReactNode>('')
-  const [pdbInfo, setPdbInfo] = useState<string>('')
 
   // RTK Query to fetch the configuration
   const {
@@ -107,7 +106,8 @@ const NewAutoJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     pae_file: '',
     dat_file: '',
     q_units: 'auto',
-    md_engine: 'openmm'
+    md_engine: 'openmm',
+    ligandInput: initialLigandInput(config)
   }
 
   const onSubmit = async (values: BilboMDAutoJobFormValues) => {
@@ -120,6 +120,7 @@ const NewAutoJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     form.append('pae_file', values.pae_file)
     form.append('bilbomd_mode', 'auto')
     form.append('md_engine', values.md_engine)
+    appendLigands(form, values)
     if (useExampleData) {
       form.append('useExampleData', 'true')
     }
@@ -136,6 +137,7 @@ const NewAutoJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
 
   const isFormValid = (values: BilboMDAutoJobFormValues) => {
     return (
+      !ligandProblem(values) &&
       !isPerlmutterUnavailable &&
       values.title !== '' &&
       (useExampleData ||
@@ -181,6 +183,7 @@ const NewAutoJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
             ) : (
               <Formik
                 initialValues={initialValues}
+                validate={validateLigands}
                 validationSchema={
                   useExampleData ? undefined : BilboMDAutoJobSchema
                 }
@@ -294,87 +297,16 @@ const NewAutoJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                           setFieldTouched={setFieldTouched}
                           error={errors.pdb_file && touched.pdb_file}
                           errorMessage={errors.pdb_file ? errors.pdb_file : ''}
-                          infoMessage={pdbInfo}
-                          warningMessage={pdbWarning}
                           fileType="AlphaFold *.pdb or *.cif"
                           fileExt=".pdb,.cif"
                           existingFileName={
                             useExampleData ? 'example-auto.pdb' : undefined
                           }
-                          onFileChange={async (file: File) => {
-                            const [gaffFound, metalFound, plddtAllZero] =
-                              await Promise.all([
-                                detectGaffCofactors(file),
-                                detectMetalCofactors(file),
-                                isPlddtColumnAllZero(file)
-                              ])
-                            setPdbInfo(
-                              gaffFound.length > 0
-                                ? `The following molecules will be automatically parameterized using GAFF2 for OpenMM: ${gaffFound.join(', ')}`
-                                : ''
-                            )
-                            const metalWarning =
-                              metalFound.length > 0 ? (
-                                <Box>
-                                  The following metal-containing residues have
-                                  no force-field parameters and will be removed
-                                  before MD: {metalFound.join(', ')}. If these
-                                  residues are important for your system,
-                                  consider using{' '}
-                                  <Button
-                                    href="https://charmm-gui.org/"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    size="small"
-                                    variant="outlined"
-                                    color="info"
-                                    endIcon={<LaunchIcon />}
-                                    sx={{
-                                      textTransform: 'none',
-                                      py: 0,
-                                      px: 0.75,
-                                      minHeight: 0,
-                                      fontSize: 'inherit',
-                                      lineHeight: 'inherit',
-                                      verticalAlign: 'baseline'
-                                    }}
-                                  >
-                                    CHARMM-GUI
-                                  </Button>{' '}
-                                  to properly parameterize your structure, then
-                                  submit a Classic job with CRD and PSF files
-                                  using the CHARMM engine option.
-                                </Box>
-                              ) : null
-                            const plddtWarning = plddtAllZero ? (
-                              <Box>
-                                All B-factor (pLDDT) values in this structure
-                                are zero. If your PAE JSON is AlphaFold3-style
-                                (contains per-atom pLDDT), BilboMD will attempt
-                                to recover pLDDT automatically; otherwise no
-                                rigid bodies will be defined and the MD step may
-                                produce meaningless results. Consider
-                                re-uploading a structure that retains pLDDT in
-                                the B-factor column.
-                              </Box>
-                            ) : null
-                            setPdbWarning(
-                              metalWarning || plddtWarning ? (
-                                <Box
-                                  sx={{
-                                    display: 'flex',
-                                    flexDirection: 'column',
-                                    gap: 1
-                                  }}
-                                >
-                                  {metalWarning}
-                                  {plddtWarning}
-                                </Box>
-                              ) : (
-                                ''
-                              )
-                            )
-                          }}
+                        />
+                        <StructureFeedback
+                          auto
+                          error={submitError}
+                          clearError={() => setSubmitError(null)}
                         />
                       </Grid>
 

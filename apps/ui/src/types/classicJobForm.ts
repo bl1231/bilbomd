@@ -1,6 +1,8 @@
+import type { LigandInput } from 'features/ligands/ligandInput'
 import type { ConstraintsInput, QUnits } from '@bilbomd/bilbomd-types'
 
 export type BilboMDClassicJobFormValues = {
+  ligandInput?: LigandInput
   bilbomd_mode: 'pdb' | 'crd_psf'
   title: string
   psf_file: File | string

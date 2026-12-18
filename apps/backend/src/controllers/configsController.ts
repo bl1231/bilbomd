@@ -97,6 +97,7 @@ export const getConfigsStuff = async (
       enableBilboMdScoper: process.env.ENABLE_BILBOMD_SCOPER || 'false',
       enableHomePageAlert: process.env.ENABLE_HOME_PAGE_ALERT || 'false',
       enableCharmmEngine: process.env.ENABLE_CHARMM_ENGINE || 'true',
+      enableOpenmmLigands: process.env.ENABLE_OPENMM_LIGANDS || 'false',
       allowRcsbLigandLookups: String(rcsbLigandLookupsEnabled()),
       orcidAuthEnabled: process.env.ORCID_AUTH_ENABLED || 'false',
       backendVersion: process.env.BILBOMD_BACKEND_VERSION || '0.0.0',

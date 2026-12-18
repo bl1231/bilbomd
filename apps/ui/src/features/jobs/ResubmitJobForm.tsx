@@ -1,4 +1,12 @@
-import { ReactNode, useState } from 'react'
+import { StructureFeedback } from 'features/ligands/StructureFeedback'
+import {
+  initialLigandInput,
+  appendLigands,
+  validateLigands,
+  ligandProblem
+} from 'features/ligands/ligandInput'
+import { useState } from 'react'
+import { TITLE_MAX_LENGTH } from 'schemas/titleSchema'
 import { logger } from 'utils/logger'
 import { getSubmitError, type SubmitError } from 'utils/submitError'
 import SubmitErrorAlert from 'components/SubmitErrorAlert'
@@ -14,7 +22,6 @@ import {
   Divider,
   LinearProgress
 } from '@mui/material'
-import LaunchIcon from '@mui/icons-material/Launch'
 import Grid from '@mui/material/Grid'
 import { Link as RouterLink, useParams, useNavigate } from 'react-router'
 import { Form, Formik, Field } from 'formik'
@@ -28,11 +35,7 @@ import {
 import SendIcon from '@mui/icons-material/Send'
 import { expdataFileSchema } from 'schemas/ExpdataSchema'
 import { BilboMDClassicJobSchema } from 'schemas/BilboMDClassicJobSchema'
-import {
-  analyzeSaxsFile,
-  detectGaffCofactors,
-  detectMetalCofactors
-} from 'schemas/ValidationFunctions'
+import { analyzeSaxsFile } from 'schemas/ValidationFunctions'
 import HeaderBox from 'components/HeaderBox'
 import useTitle from 'hooks/useTitle'
 import NerscStatusChecker from 'features/nersc/NerscStatusChecker'
@@ -66,8 +69,6 @@ const ResubmitJobForm = () => {
     setIsPerlmutterUnavailable(isUnavailable)
   }
   const [mdEngine, setMdEngine] = useState<'charmm' | 'openmm'>('openmm')
-  const [pdbWarning, setPdbWarning] = useState<ReactNode>('')
-  const [pdbInfo, setPdbInfo] = useState<string>('')
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
 
   // RTK Query to fetch the configuration
@@ -88,6 +89,7 @@ const ResubmitJobForm = () => {
 
   // RTK Query to check if the files are still on disk and available for reuse
   const fileCheckQuery = useCheckJobFilesQuery(jobdata?.mongo.id ?? '', {
+    refetchOnMountOrArgChange: true,
     skip: !jobdata?.mongo.id
   })
 
@@ -95,37 +97,30 @@ const ResubmitJobForm = () => {
   const useNersc = config?.useNersc?.toLowerCase() === 'true'
   const charmmEnabled = config?.enableCharmmEngine?.toLowerCase() !== 'false'
 
-  // Grouped early return for loading and error states
-  {
-    // Loading states
-    if (
-      configIsLoading ||
-      jobIsLoading ||
-      !jobdata ||
-      !config ||
-      !fileCheckQuery ||
-      !fileCheckQuery.data
-    ) {
-      return <LinearProgress />
-    }
-    // Error states
-    if (configError) {
-      return <Alert severity="error">Error loading configuration</Alert>
-    }
-    if (jobIsError) {
-      return <Alert severity="error">Error retrieving parent job info</Alert>
-    }
-    if (fileCheckQuery.error) {
-      const fileCheckError = fileCheckQuery.error
-      return (
-        <Alert severity="error">
-          Error checking job files:{' '}
-          {'message' in fileCheckError
-            ? fileCheckError.message
-            : 'Unknown error'}
-        </Alert>
-      )
-    }
+  if (configError) {
+    return <Alert severity="error">Error loading configuration</Alert>
+  }
+  if (jobIsError) {
+    return <Alert severity="error">Error retrieving parent job info</Alert>
+  }
+  if (fileCheckQuery.error) {
+    const fileCheckError = fileCheckQuery.error
+    return (
+      <Alert severity="error">
+        Error checking job files:{' '}
+        {'message' in fileCheckError ? fileCheckError.message : 'Unknown error'}
+      </Alert>
+    )
+  }
+  if (
+    configIsLoading ||
+    jobIsLoading ||
+    !jobdata ||
+    !config ||
+    fileCheckQuery.isFetching ||
+    !fileCheckQuery.data
+  ) {
+    return <LinearProgress />
   }
 
   const job = jobdata
@@ -149,7 +144,7 @@ const ResubmitJobForm = () => {
     case 'crd':
       initialValues = {
         bilbomd_mode: 'crd_psf',
-        title: 'resubmit_' + jobMongo.title,
+        title: ('resubmit_' + jobMongo.title).slice(0, TITLE_MAX_LENGTH),
         psf_file: jobMongo.psf_file ?? '',
         crd_file: jobMongo.crd_file ?? '',
         pdb_file: '',
@@ -160,16 +155,17 @@ const ResubmitJobForm = () => {
         rg: jobMongo.rg?.toString() ?? '',
         rg_min: jobMongo.rg_min?.toString() ?? '',
         rg_max: jobMongo.rg_max?.toString() ?? '',
-        md_engine: 'charmm'
+        md_engine: 'charmm',
+        ligandInput: initialLigandInput(config)
       }
       break
     case 'pdb':
       initialValues = {
         bilbomd_mode: 'pdb',
-        title: 'resubmit_' + jobMongo.title,
+        title: ('resubmit_' + jobMongo.title).slice(0, TITLE_MAX_LENGTH),
         psf_file: '',
         crd_file: '',
-        pdb_file: jobMongo.pdb_file ?? '',
+        pdb_file: fileCheckData?.pdb_file ? (jobMongo.pdb_file ?? '') : '',
         constraints: null,
         dat_file: jobMongo.data_file ?? '',
         q_units: 'auto',
@@ -177,7 +173,8 @@ const ResubmitJobForm = () => {
         rg: jobMongo.rg?.toString() ?? '',
         rg_min: jobMongo.rg_min?.toString() ?? '',
         rg_max: jobMongo.rg_max?.toString() ?? '',
-        md_engine: 'openmm'
+        md_engine: 'openmm',
+        ligandInput: initialLigandInput(config)
       }
       break
     default:
@@ -231,25 +228,20 @@ const ResubmitJobForm = () => {
     form.append('bilbomd_mode', values.bilbomd_mode)
     form.append('title', values.title)
     form.append('md_engine', values.md_engine)
+    appendLigands(form, values)
     form.append('resubmit', 'true')
     if (job?.mongo.id) {
       form.append('original_job_id', job.mongo.id)
     }
 
-    if (values.psf_file instanceof File) {
-      form.append('psf_file', values.psf_file)
-    } else if (fileCheckData?.psf_file) {
-      form.append('reuse_psf_file', 'true')
-    }
-    if (values.crd_file instanceof File) {
-      form.append('crd_file', values.crd_file)
-    } else if (fileCheckData?.crd_file) {
-      form.append('reuse_crd_file', 'true')
-    }
-    if (values.pdb_file instanceof File) {
-      form.append('pdb_file', values.pdb_file)
-    } else if (fileCheckData?.pdb_file) {
-      form.append('reuse_pdb_file', 'true')
+    const structureFiles =
+      values.bilbomd_mode === 'pdb'
+        ? (['pdb_file'] as const)
+        : (['crd_file', 'psf_file'] as const)
+    for (const field of structureFiles) {
+      const selected = values[field]
+      if (selected instanceof File) form.append(field, selected)
+      else if (fileCheckData[field]) form.append('reuse_' + field, 'true')
     }
 
     form.append('num_conf', values.num_conf)
@@ -294,6 +286,7 @@ const ResubmitJobForm = () => {
     const modeReady = values.bilbomd_mode === 'pdb' ? hasPDB : hasPSF && hasCRD
 
     return (
+      !ligandProblem(values) &&
       !isPerlmutterUnavailable &&
       hasTitle &&
       hasConstraints &&
@@ -309,7 +302,9 @@ const ResubmitJobForm = () => {
       spacing={2}
     >
       <Grid size={{ xs: 12 }}>
-        <NewJobFormInstructions />
+        <NewJobFormInstructions
+          ligandsEnabled={config.enableOpenmmLigands === 'true'}
+        />
       </Grid>
 
       <PipelineSchematic
@@ -340,6 +335,7 @@ const ResubmitJobForm = () => {
               </Alert>
               <Formik<BilboMDClassicJobFormValues>
                 initialValues={initialValues}
+                validate={validateLigands}
                 enableReinitialize={true}
                 validationSchema={BilboMDClassicJobSchema}
                 onSubmit={onSubmit}
@@ -394,11 +390,13 @@ const ResubmitJobForm = () => {
                             void setFieldValue('md_engine', val)
                             void setFieldValue('bilbomd_mode', newMode)
                             setMdEngine(val)
-                            void setFieldValue('pdb_file', '')
+                            setSubmitError(null)
+                            void setFieldValue(
+                              'pdb_file',
+                              newMode === 'pdb' ? initialValues.pdb_file : ''
+                            )
                             void setFieldValue('crd_file', '')
                             void setFieldValue('psf_file', '')
-                            setPdbWarning('')
-                            setPdbInfo('')
                             setTimeout(() => void validateForm(), 0)
                           }}
                           disabled={isSubmitting}
@@ -505,64 +503,15 @@ const ResubmitJobForm = () => {
                                 errorMessage={
                                   errors.pdb_file ? errors.pdb_file : ''
                                 }
-                                infoMessage={pdbInfo}
-                                warningMessage={pdbWarning}
-                                fileType=" *.pdb"
-                                fileExt=".pdb"
-                                onFileChange={async (file: File) => {
-                                  if (mdEngine !== 'openmm') {
-                                    setPdbInfo('')
-                                    setPdbWarning('')
-                                    return
-                                  }
-                                  const [gaffFound, metalFound] =
-                                    await Promise.all([
-                                      detectGaffCofactors(file),
-                                      detectMetalCofactors(file)
-                                    ])
-                                  setPdbInfo(
-                                    gaffFound.length > 0
-                                      ? `The following molecules will be automatically parameterized using GAFF2 for OpenMM: ${gaffFound.join(', ')}`
-                                      : ''
-                                  )
-                                  setPdbWarning(
-                                    metalFound.length > 0 ? (
-                                      <>
-                                        The following metal-containing residues
-                                        have no force-field parameters and will
-                                        be removed before MD:{' '}
-                                        {metalFound.join(', ')}. If these
-                                        residues are important for your system,
-                                        consider using{' '}
-                                        <Button
-                                          href="https://charmm-gui.org/"
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          size="small"
-                                          variant="outlined"
-                                          color="info"
-                                          endIcon={<LaunchIcon />}
-                                          sx={{
-                                            textTransform: 'none',
-                                            py: 0,
-                                            px: 0.75,
-                                            minHeight: 0,
-                                            fontSize: 'inherit',
-                                            lineHeight: 'inherit',
-                                            verticalAlign: 'baseline'
-                                          }}
-                                        >
-                                          CHARMM-GUI
-                                        </Button>{' '}
-                                        to properly parameterize your structure,
-                                        then return here with CRD and PSF files
-                                        using the CHARMM engine option.
-                                      </>
-                                    ) : (
-                                      ''
-                                    )
-                                  )
-                                }}
+                                fileType=" *.pdb or *.cif"
+                                fileExt=".pdb,.cif"
+                              />
+                              <StructureFeedback
+                                jobId={job.mongo.id}
+                                saved={jobMongo.openmm_parameters?.ligands}
+                                available={fileCheckData?.ligand_files}
+                                error={submitError}
+                                clearError={() => setSubmitError(null)}
                               />
                             </Grid>
                           </Grid>

@@ -57,6 +57,9 @@ describe('resubmitPath', () => {
     expect(resubmitPath(makeView({ jobType: 'auto' }))).toBe(
       '/dashboard/jobs/auto/resubmit/job-1'
     )
+    expect(resubmitPath(makeView({ jobType: 'sans' }))).toBe(
+      '/dashboard/jobs/sans/resubmit/job-1'
+    )
     expect(resubmitPath(makeView({ jobType: 'alphafold' }))).toBeUndefined()
   })
 })
