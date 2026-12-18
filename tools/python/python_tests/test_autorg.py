@@ -3,6 +3,8 @@ import json
 import sys
 import tempfile
 
+import numpy as np
+
 import tools.python.autorg as autorg
 
 
@@ -69,17 +71,68 @@ def test_calculate_rg_writes_expected_json(monkeypatch):
     assert data["qrg_max"] == 1.29
 
 
-def test_calculate_rg_handles_exceptions(monkeypatch, capsys):
-    """If load_profile raises, ensure error is printed to stderr."""
+def test_calculate_rg_handles_exceptions(monkeypatch, capsys, tmp_path):
+    """If load_profile raises, report invalid_data instead of raising."""
 
     def bad_load_profile(_):
         raise IOError("boom")
 
     monkeypatch.setattr(autorg, "load_profile", bad_load_profile)
-    # Should not raise, should write error to stderr
-    autorg.calculate_rg("foo", "bar.json")
-    captured = capsys.readouterr()
-    assert "boom" in captured.err
+    out = tmp_path / "out.json"
+    code = autorg.calculate_rg("foo", str(out))
+
+    assert code == autorg.EXIT_INVALID_DATA
+    assert "boom" in capsys.readouterr().err
+    assert json.loads(out.read_text()) == {"error": "invalid_data", "message": "boom"}
+
+
+def test_calculate_rg_reports_missing_guinier_region(monkeypatch, tmp_path):
+    """guinier_scan's fallback (r2 = 0) must not be reported as an Rg."""
+    monkeypatch.setattr(
+        autorg, "load_profile", lambda fp: ([1, 2, 3], [10, 20, 30], [1, 1, 1])
+    )
+    monkeypatch.setattr(
+        autorg,
+        "_auto_guinier",
+        lambda q, i, s: (0.0, 0.098, 0, 0, 0.005, 0.006, 0.0, 0.0, 0, 9, 0.0),
+    )
+    out = tmp_path / "out.json"
+
+    assert autorg.calculate_rg("x.dat", str(out)) == autorg.EXIT_NO_GUINIER_REGION
+    data = json.loads(out.read_text())
+    assert data["error"] == "no_guinier_region"
+    assert "Guinier" in data["message"]
+    assert "rg" not in data
+
+
+def test_calculate_rg_flat_profile_has_no_guinier_region(tmp_path):
+    """A flat, noisy curve (no Guinier decay) is reported, not fitted."""
+    rng = np.random.default_rng(0)
+    q = np.linspace(0.005, 0.3, 300)
+    sigma = np.full_like(q, 0.02)
+    intensity = 0.1 + rng.normal(0, 0.02, q.size)
+    dat = tmp_path / "flat.dat"
+    np.savetxt(dat, np.column_stack([q, intensity, sigma]))
+    out = tmp_path / "out.json"
+
+    assert autorg.calculate_rg(str(dat), str(out)) == autorg.EXIT_NO_GUINIER_REGION
+    assert json.loads(out.read_text())["error"] == "no_guinier_region"
+
+
+def test_calculate_rg_real_guinier_profile(tmp_path):
+    """A clean Guinier curve still yields an Rg and exit code 0."""
+    q = np.linspace(0.005, 0.3, 300)
+    rg = 30.0
+    intensity = 100.0 * np.exp(-((q * rg) ** 2) / 3)
+    sigma = intensity * 0.01 + 1e-6
+    dat = tmp_path / "guinier.dat"
+    np.savetxt(dat, np.column_stack([q, intensity, sigma]))
+    out = tmp_path / "out.json"
+
+    assert autorg.calculate_rg(str(dat), str(out)) == autorg.EXIT_OK
+    data = json.loads(out.read_text())
+    assert data["rg"] == 30
+    assert data["rg_min"] < data["rg"] < data["rg_max"]
 
 
 def test_parse_args(monkeypatch):

@@ -8,6 +8,24 @@ import { runProcess } from '../../helpers/runProcess.js'
 import { getErrorMessage } from '../../helpers/errors.js'
 import { updateStepStatus } from './mongo-utils.js'
 
+// On failure autorg.py writes {"error": <reason>, "message": <text>}
+const readAutoRgFailureMessage = async (
+  outputFile: string
+): Promise<string | undefined> => {
+  try {
+    const parsed: unknown = JSON.parse(
+      await fs.promises.readFile(outputFile, 'utf-8')
+    )
+    if (parsed && typeof parsed === 'object') {
+      const { message } = parsed as { message?: unknown }
+      if (typeof message === 'string' && message) return message
+    }
+  } catch {
+    // No output file, or not JSON: fall back to the process error
+  }
+  return undefined
+}
+
 const runAutoRg = async (DBjob: IBilboMDAutoJob): Promise<void> => {
   const outputDir = path.join(config.uploadDir, DBjob.uuid)
   const tempOutputFile = path.join(os.tmpdir(), `autoRg_${Date.now()}.json`)
@@ -29,12 +47,16 @@ const runAutoRg = async (DBjob: IBilboMDAutoJob): Promise<void> => {
       timeoutMs: config.processTimeouts.helperScriptMs
     })
   } catch (error) {
+    // autorg.py explains data problems (e.g. no Guinier region) in its output
+    const reason = await readAutoRgFailureMessage(tempOutputFile)
     await updateStepStatus(DBjob, 'autorg', {
       status: 'Error',
-      message: getErrorMessage(error)
+      message: reason ?? getErrorMessage(error)
     })
     await fs.remove(tempOutputFile)
-    throw error
+    // runPipelineStep's handleError rewrites the step message from the thrown
+    // error, so carry the reason in it
+    throw reason ? new Error(reason, { cause: error }) : error
   }
 
   try {

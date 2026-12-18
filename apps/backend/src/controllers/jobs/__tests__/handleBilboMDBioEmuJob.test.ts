@@ -61,6 +61,7 @@ vi.mock('@bilbomd/mongodb-schema', () => {
 
 const { handleBilboMDBioEmuJob, bioemuAccessError, defaultBioEmuParameters } =
   await import('../handleBilboMDBioEmuJob.js')
+const { AutoRgError, AUTORG_HINTS } = await import('../utils/autoRgErrors.js')
 
 const admin = { _id: 'u1', roles: ['User', 'Admin'] } as unknown as IUser
 const plainUser = { _id: 'u2', roles: ['User'] } as unknown as IUser
@@ -207,6 +208,23 @@ describe('handleBilboMDBioEmuJob', () => {
       accessMode: 'user'
     })
     expect(res.status).toHaveBeenCalledWith(400)
+    expect(queueJob).not.toHaveBeenCalled()
+  })
+
+  it('explains when the SAXS data have no Guinier region', async () => {
+    spawnAutoRgCalculator.mockRejectedValueOnce(
+      new AutoRgError('no_guinier_region', 'No acceptable Guinier region.')
+    )
+    const { req, res, json } = makeReqRes()
+    await handleBilboMDBioEmuJob(req, res, admin, 'uuid-123', {
+      accessMode: 'user'
+    })
+    expect(res.status).toHaveBeenCalledWith(422)
+    expect(json).toHaveBeenCalledWith({
+      message: `No acceptable Guinier region. ${AUTORG_HINTS.automatic}`,
+      reason: 'no_guinier_region'
+    })
+    expect(saved).toHaveLength(0)
     expect(queueJob).not.toHaveBeenCalled()
   })
 })

@@ -32,6 +32,13 @@ const BilboMDSANSJobSchema = object().shape({
     .concat(fileSizeTest(2_000_000))
     .concat(noSpacesTest())
     .concat(fileNameLengthTest()),
+  // Set by AutoRg; typed by the user when AutoRg cannot estimate it
+  rg: number()
+    .typeError('Please provide an Rg value')
+    .integer()
+    .min(10, 'Rg must be between 10 and 100')
+    .max(100, 'Rg must be between 10 and 100')
+    .required('Please provide an Rg value'),
   rg_min: number()
     .integer()
     .positive()

@@ -1,4 +1,5 @@
 import { spawnAutoRgCalculator } from './autoRg.js'
+import { AutoRgError } from './autoRgErrors.js'
 import { logger } from '../../../middleware/loggers.js'
 
 interface RgValues {
@@ -24,6 +25,8 @@ export const maybeAutoCalculateRg = async (
       )
       return result
     } catch (err) {
+      // The data themselves rule out an Rg estimate: let the caller say why
+      if (err instanceof AutoRgError) throw err
       logger.error('Failed to calculate RG values from .dat file:', err)
       throw new Error('Failed to auto-calculate RG values')
     }

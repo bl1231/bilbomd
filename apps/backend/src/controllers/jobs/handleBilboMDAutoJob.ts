@@ -15,6 +15,7 @@ import { ValidationError } from 'yup'
 import { AutoRgResults } from '../../types/bilbomd.js'
 import { writeJobParams } from './utils/jobUtils.js'
 import { spawnAutoRgCalculator } from './utils/autoRg.js'
+import { AUTORG_HINTS, autoRgErrorResponse } from './utils/autoRgErrors.js'
 import { autoJobSchema } from '../../validation/index.js'
 import { buildOpenMMParameters } from './utils/openmmParams.js'
 import { buildCHARMMParameters } from './utils/charmmParams.js'
@@ -259,6 +260,12 @@ const handleBilboMDAutoJob = async (
       })
     }
   } catch (error) {
+    // The SAXS data have no usable Guinier region (or could not be read)
+    const autoRgFailure = autoRgErrorResponse(error, AUTORG_HINTS.automatic)
+    if (autoRgFailure) {
+      res.status(autoRgFailure.status).json(autoRgFailure.body)
+      return
+    }
     const msg =
       error instanceof Error
         ? error.message

@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { logger } from 'utils/logger'
 import { getSubmitError, type SubmitError } from 'utils/submitError'
+import { autoRgAlert, type AutoRgAlert } from './autoRgAlert'
 import SubmitErrorAlert from 'components/SubmitErrorAlert'
 import {
   Box,
@@ -117,7 +118,7 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const [autoRgError, setAutoRgError] = useState<string | null>(null)
+  const [autoRgError, setAutoRgError] = useState<AutoRgAlert | null>(null)
   const [useExampleData, setUseExampleData] = useState(false)
   const [submitError, setSubmitError] = useState<SubmitError | null>(null)
   const [saxsData, setSaxsData] = useState<
@@ -230,9 +231,8 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
     } catch (error) {
       setSaxsData([])
       setSuggestedRgMax(null)
-      setAutoRgError(
-        `Failed to calculate Rg from *.dat file. Please check the file format and try again. ${error}`
-      )
+      setAutoRgError(autoRgAlert(error))
+      void setFieldValue('rg', '')
       void setFieldValue('rg_min', '')
       void setFieldValue('rg_max', '')
     }
@@ -731,8 +731,40 @@ const NewJobForm = ({ mode = 'authenticated' }: NewJobFormProps) => {
                     )}
                     {autoRgError && (
                       <Box sx={{ my: 1, width: '100%', maxWidth: '520px' }}>
-                        <Alert severity="error">{autoRgError}</Alert>
+                        <Alert severity={autoRgError.severity}>
+                          {autoRgError.message}
+                        </Alert>
                       </Box>
+                    )}
+                    {/* AutoRg could not estimate Rg, so the user types it */}
+                    {(autoRgError !== null ||
+                      Boolean(errors.rg && touched.rg)) && (
+                      <Grid
+                        sx={{
+                          my: 2,
+                          display: 'flex',
+                          width: '100%',
+                          maxWidth: '520px'
+                        }}
+                      >
+                        <Field
+                          label="Rg"
+                          fullWidth
+                          id="rg"
+                          name="rg"
+                          type="text"
+                          disabled={isSubmitting || isLoading}
+                          as={TextField}
+                          onChange={handleChange}
+                          onBlur={handleBlur}
+                          error={errors.rg && touched.rg}
+                          helperText={
+                            errors.rg && touched.rg
+                              ? errors.rg
+                              : 'Your Rg estimate in Å (between 10 and 100)'
+                          }
+                        />
+                      </Grid>
                     )}
                     <Grid
                       sx={{

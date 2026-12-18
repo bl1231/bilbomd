@@ -75,9 +75,41 @@ def parse_args():
     return parser.parse_args()
 
 
+# Exit codes. On failure autorg.py still writes a JSON object to output_file,
+# {"error": <code>, "message": <text>}, so callers can show why.
+EXIT_OK = 0
+EXIT_INVALID_DATA = 1
+EXIT_NO_GUINIER_REGION = 2
+
+NO_GUINIER_REGION_MESSAGE = (
+    "No acceptable Guinier region was found in the SAXS data, so Rg cannot be "
+    "estimated automatically. BilboMD needs a window of at least 10 points with "
+    "0.3 <= q*Rg <= 1.3 and R^2 >= 0.90. This usually means the low-q data are "
+    "too weak or too noisy."
+)
+
+
+def _write_json(output_file, payload):
+    with open(output_file, "w", encoding="utf-8") as f:
+        json.dump(payload, f)
+
+
+def _write_error(output_file, code, message):
+    """Report a failure on stderr and, when possible, in the output file."""
+    sys.stderr.write(f"Error: {message}\n")
+    try:
+        _write_json(output_file, {"error": code, "message": message})
+    except OSError as e:
+        sys.stderr.write(f"Error: could not write {output_file}: {e}\n")
+
+
 def calculate_rg(file_path, output_file):
     """
-    Calculate Radius of Gyration (Rg)
+    Calculate Radius of Gyration (Rg) and write the results to output_file.
+
+    Returns an exit code: EXIT_OK, EXIT_INVALID_DATA when the file cannot be
+    read or fitted, or EXIT_NO_GUINIER_REGION when no window passes the
+    Guinier quality checks.
     """
 
     # Constants for scale factor transition
@@ -90,72 +122,78 @@ def calculate_rg(file_path, output_file):
     try:
         q, intensity, sigma = load_profile(file_path)
         guinier_results = _auto_guinier(q, intensity, sigma)
-        (
-            rg,
-            izero,
-            rg_err,
-            izero_err,
-            qmin,
-            qmax,
-            qrg_min,
-            qrg_max,
-            idx_min,
-            idx_max,
-            r_sqr,
-        ) = guinier_results
-
-        # Dynamically adjust scale factor for rg_min based on Rg value.
-        # For Rg ≤ 25, use a conservative factor of 0.95 to prevent rg_min from being too small.
-        # For Rg ≥ 65, taper down to a factor of 0.80 for broader exploration in larger structures.
-        # The transition occurs smoothly between Rg 25–65 to balance flexibility and stability.
-        #
-        # Smooth transition of scale factor from 0.95 to 0.80 as rg goes from 25 to 65
-        scale_factor = (
-            SCALE_FACTOR_START
-            - min(max((rg - SCALE_TRANSITION_START) / SCALE_TRANSITION_WIDTH, 0), 1)
-            * SCALE_FACTOR_RANGE
-        )
-        rg_min = round(max(10, min(100, rg * scale_factor)))
-        rg_max = round(rg * 1.5)
-
-        # Clamp rg_min to be no less than 10 and no more than 100
-        rg_min = max(10, min(100, rg_min))
-
-        # Clamp rg_max to be no less than 10 and no more than 100
-        rg_max = max(10, min(100, rg_max))
-
-        # Create a dictionary with the results.
-        # "rg" stays rounded for MD setup; "rg_exact" and "i0" carry the
-        # unrounded Guinier fit values needed for dimensionless Kratky
-        # normalization downstream.
-        result_dict = {
-            "rg": round(rg),
-            "rg_min": rg_min,
-            "rg_max": rg_max,
-            "qmin": qmin,
-            "qmax": qmax,
-            "rg_exact": rg,
-            "i0": izero,
-            "r2": r_sqr,
-            "qrg_min": qrg_min,
-            "qrg_max": qrg_max,
-        }
-
-        # Write the results to the output file
-        with open(output_file, "w", encoding="utf-8") as f:
-            json.dump(result_dict, f)
-
     except (IOError, ValueError) as e:
-        # Send errors to stderr to avoid interfering with stdout JSON output
-        sys.stderr.write(f"Error: {str(e)}\n")
+        _write_error(output_file, "invalid_data", str(e))
+        return EXIT_INVALID_DATA
+
+    (
+        rg,
+        izero,
+        rg_err,
+        izero_err,
+        qmin,
+        qmax,
+        qrg_min,
+        qrg_max,
+        idx_min,
+        idx_max,
+        r_sqr,
+    ) = guinier_results
+
+    # guinier_scan reports r2 = 0 (and often Rg = 0) when no window passed its
+    # quality checks. Its fallback values are not a usable Rg.
+    if not (rg > 0 and r_sqr > 0):
+        _write_error(output_file, "no_guinier_region", NO_GUINIER_REGION_MESSAGE)
+        return EXIT_NO_GUINIER_REGION
+
+    # Dynamically adjust scale factor for rg_min based on Rg value.
+    # For Rg ≤ 25, use a conservative factor of 0.95 to prevent rg_min from being too small.
+    # For Rg ≥ 65, taper down to a factor of 0.80 for broader exploration in larger structures.
+    # The transition occurs smoothly between Rg 25–65 to balance flexibility and stability.
+    #
+    # Smooth transition of scale factor from 0.95 to 0.80 as rg goes from 25 to 65
+    scale_factor = (
+        SCALE_FACTOR_START
+        - min(max((rg - SCALE_TRANSITION_START) / SCALE_TRANSITION_WIDTH, 0), 1)
+        * SCALE_FACTOR_RANGE
+    )
+    rg_min = round(max(10, min(100, rg * scale_factor)))
+    rg_max = round(rg * 1.5)
+
+    # Clamp rg_min to be no less than 10 and no more than 100
+    rg_min = max(10, min(100, rg_min))
+
+    # Clamp rg_max to be no less than 10 and no more than 100
+    rg_max = max(10, min(100, rg_max))
+
+    # Create a dictionary with the results.
+    # "rg" stays rounded for MD setup; "rg_exact" and "i0" carry the
+    # unrounded Guinier fit values needed for dimensionless Kratky
+    # normalization downstream.
+    result_dict = {
+        "rg": round(rg),
+        "rg_min": rg_min,
+        "rg_max": rg_max,
+        "qmin": qmin,
+        "qmax": qmax,
+        "rg_exact": rg,
+        "i0": izero,
+        "r2": r_sqr,
+        "qrg_min": qrg_min,
+        "qrg_max": qrg_max,
+    }
+
+    _write_json(output_file, result_dict)
+    return EXIT_OK
 
 
 if __name__ == "__main__":
     args = parse_args()
-    calculate_rg(args.file_path, args.output_file)
+    exit_code = calculate_rg(args.file_path, args.output_file)
     if os.getenv("AUTORG_PROFILE", "0") == "1":
         _pr.disable()
         s = io.StringIO()
         ps = pstats.Stats(_pr, stream=s).sort_stats("cumtime")
         ps.print_stats(30)
         sys.stderr.write("\n[autorg profile]\n" + s.getvalue() + "\n")
+    sys.exit(exit_code)
