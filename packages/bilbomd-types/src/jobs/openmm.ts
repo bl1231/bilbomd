@@ -20,7 +20,14 @@ export interface OpenMMMDParamsDTO {
   pdb_report_interval: number
 }
 
+export interface OpenMMLigandDTO {
+  resname: string
+  sdf_file: string
+  source: 'user' | 'rcsb'
+}
+
 export interface OpenMMParametersDTO {
+  ligands?: OpenMMLigandDTO[]
   minimize?: OpenMMMinimizeParamsDTO
   heating?: OpenMMHeatingParamsDTO
   md?: OpenMMMDParamsDTO

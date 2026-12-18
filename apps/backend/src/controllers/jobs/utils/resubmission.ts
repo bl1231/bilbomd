@@ -7,6 +7,7 @@ import { logger } from '../../../middleware/loggers.js'
 import { config } from '../../../config/config.js'
 import { setServerFile, ServerFileField } from './serverFiles.js'
 import { CONSTRAINT_FILE_REMOVED_MESSAGE } from '../../../middleware/upload.js'
+import type { PreviousLigands } from '../../../services/ligands/resolveLigands.js'
 
 const PRIVILEGED_ROLES = ['Admin', 'Manager']
 
@@ -22,7 +23,8 @@ const REUSABLE_FILES: Partial<Record<ServerFileField, string>> = {
 }
 
 type ResubmissionResult =
-  { ok: true } | { ok: false; status: number; message: string }
+  | { ok: true; previous?: PreviousLigands }
+  | { ok: false; status: number; message: string }
 
 const isTrue = (value: unknown) => value === true || value === 'true'
 
@@ -103,6 +105,11 @@ const prepareResubmission = async (
   logger.info(
     `Resubmission: reused files from job ${originalJobId} in ${jobDir}`
   )
+  // The resolver revalidates each matching file against the new structure.
+  // Keep the trusted source directory and document metadata off req.body.
+  const ligands = originalJob.openmm_parameters?.ligands
+  if (ligands?.length)
+    return { ok: true, previous: { directory: originalDir, ligands } }
   return { ok: true }
 }
 

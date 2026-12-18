@@ -152,6 +152,7 @@ env:
 # Job types offered in the UI. Scoper is never deployed on Berkelium.
 features:
   ENABLE_BILBOMD_SANS: 'true'
+  ALLOW_RCSB_LIGAND_LOOKUPS: 'true'
   ENABLE_BILBOMD_MULTI: 'true'
   ENABLE_BILBOMD_ALPHAFOLD: 'true'
   ENABLE_BILBOMD_OPENFOLD: 'true'

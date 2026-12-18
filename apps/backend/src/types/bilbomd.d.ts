@@ -1,5 +1,5 @@
 import { Job as BullMQJob } from 'bullmq'
-import { Job as MongoDBJob, User } from '@bilbomd/mongodb-schema'
+import { Job as MongoDBJob, User, IOpenMMLigand } from '@bilbomd/mongodb-schema'
 import { Request, Response } from 'express'
 
 export type BilboMDSteps = {
@@ -89,6 +89,7 @@ export type DispatchUser = {
 }
 
 export type BilboMDDispatchContext = {
+  ligands?: IOpenMMLigand[]
   req: Request
   res: Response
   bilbomd_mode: string

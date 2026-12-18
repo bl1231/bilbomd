@@ -1,4 +1,5 @@
 import path from 'path'
+import { MAX_LIGANDS, MAX_SDF_BYTES } from '@bilbomd/bilbomd-types'
 import multer from 'multer'
 
 // Hard ceiling enforced while the request is streaming, before anything is
@@ -18,6 +19,7 @@ type FilenameFn = (file: Express.Multer.File) => string
 
 interface CreateUploadOptions {
   destination: string
+  allowSdfs?: boolean
   filename?: FilenameFn
   maxFileSize?: number
 }
@@ -27,18 +29,49 @@ interface CreateUploadOptions {
 const defaultFilename: FilenameFn = (file) =>
   path.basename(file.originalname.replace(/\\/g, '/')).toLowerCase()
 
+// SDFs have a much smaller limit than PAE files. Buffer only the bounded
+// SDF payload. No client-supplied SDF name is used as a filesystem path.
+const withSdfUploads = (disk: multer.StorageEngine): multer.StorageEngine => ({
+  _handleFile(req, file, done) {
+    if (file.fieldname !== 'sdf_files') return disk._handleFile(req, file, done)
+    let size = 0
+    const chunks: Buffer[] = []
+    file.stream.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size <= MAX_SDF_BYTES) chunks.push(chunk)
+    })
+    file.stream.once('end', () => {
+      if (size > MAX_SDF_BYTES)
+        return done(new multer.MulterError('LIMIT_FILE_SIZE', file.fieldname))
+      done(null, { size, buffer: Buffer.concat(chunks) })
+    })
+  },
+  _removeFile(req, file, done) {
+    if (file.fieldname !== 'sdf_files') return disk._removeFile(req, file, done)
+    done(null)
+  }
+})
+
 export const createUpload = ({
   destination,
+  allowSdfs = false,
   filename = defaultFilename,
   maxFileSize = MAX_UPLOAD_FILE_SIZE
-}: CreateUploadOptions) =>
-  multer({
-    storage: multer.diskStorage({
-      destination: (req, file, cb) => cb(null, destination),
-      filename: (req, file, cb) => cb(null, filename(file))
-    }),
-    limits: { ...UPLOAD_LIMITS, fileSize: maxFileSize }
+}: CreateUploadOptions) => {
+  const disk = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, destination),
+    filename: (req, file, cb) => cb(null, filename(file))
   })
+  return multer({
+    storage: allowSdfs ? withSdfUploads(disk) : disk,
+    // Auto takes a structure, data file and PAE in addition to its SDFs.
+    limits: {
+      ...UPLOAD_LIMITS,
+      files: allowSdfs ? MAX_LIGANDS + 3 : UPLOAD_LIMITS.files,
+      fileSize: maxFileSize
+    }
+  })
+}
 
 interface UploadErrorResponse {
   status: number

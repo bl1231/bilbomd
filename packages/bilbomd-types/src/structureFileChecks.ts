@@ -129,7 +129,10 @@ const MODELLED_RESIDUES = new Set<string>([
  * Returns one description per shared number, e.g.
  * "chain A residue 12 (ASN and NAG)".
  */
-export const findSharedResidueNumbers = (text: string): string[] => {
+export const findSharedResidueNumbers = (
+  text: string,
+  ligands?: ReadonlySet<string>
+): string[] => {
   const namesByResidue = new Map<string, Set<string>>()
   for (const line of text.split(/\r?\n/)) {
     // Later models repeat the first one
@@ -139,7 +142,7 @@ export const findSharedResidueNumbers = (text: string): string[] => {
     const altLoc = line[16] ?? ' '
     if (altLoc !== ' ' && altLoc !== 'A') continue
     const residue = line.slice(17, 20).trim()
-    if (!MODELLED_RESIDUES.has(residue)) continue
+    if (!MODELLED_RESIDUES.has(residue) && !ligands?.has(residue)) continue
     const chain = line[21] ?? ' '
     const number = line.slice(22, 27).trim()
     // CHARMM-written files give every segment the same chain letter and tell

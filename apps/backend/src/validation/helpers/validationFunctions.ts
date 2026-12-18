@@ -102,12 +102,15 @@ const isRNA = async (
 }
 
 const checkPdbResidues = async (
-  file: Express.Multer.File
+  file: Express.Multer.File,
+  ligands?: ReadonlySet<string>
 ): Promise<{ valid: boolean; message?: string }> => {
   const text = await readUpload(file)
   if (text === null) return { valid: false, message: 'Error reading PDB file.' }
 
-  const unsupported = findUnsupportedPdbResidues(text)
+  const unsupported = findUnsupportedPdbResidues(text).filter(
+    (name) => !ligands?.has(name)
+  )
   const lowercase = findLowercaseResidueNames(unsupported)
   const unknown = unsupported.filter((name) => !lowercase.includes(name))
   if (unknown.length > 0) {
@@ -122,7 +125,7 @@ const checkPdbResidues = async (
     return { valid: false, message: residueCaseMessage(lowercase) }
   }
 
-  const shared = findSharedResidueNumbers(text)
+  const shared = findSharedResidueNumbers(text, ligands)
   if (shared.length > 0) {
     return { valid: false, message: sharedResidueNumbersMessage(shared) }
   }
@@ -165,7 +168,8 @@ const cifContainsChainId = async (
 }
 
 const checkCifResidues = async (
-  file: Express.Multer.File
+  file: Express.Multer.File,
+  ligands?: ReadonlySet<string>
 ): Promise<{ valid: boolean; message?: string }> => {
   try {
     const text = await fs.readFile(file.path, 'utf8')
@@ -174,8 +178,11 @@ const checkCifResidues = async (
       return { valid: false, message: 'No _atom_site block found in CIF file.' }
     }
     const result = cifHasAllowedResiduesOnlyUtil(parsed)
-    if (result.valid) return { valid: true }
-    const list = result.unsupportedResidues.join(', ')
+    const unsupported = result.unsupportedResidues.filter(
+      (name) => !ligands?.has(name)
+    )
+    if (!unsupported.length) return { valid: true }
+    const list = unsupported.join(', ')
     return {
       valid: false,
       message: `CIF contains unsupported residues: ${list}. These cannot be processed by BilboMD.`

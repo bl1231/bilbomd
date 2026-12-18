@@ -255,9 +255,11 @@ export const pdbOrCifResidueCheck = () =>
       const file = value as Express.Multer.File | undefined
       if (!file?.path) return true
       const isCif = file.originalname?.toLowerCase().endsWith('.cif')
+      const names: ReadonlySet<string> | undefined =
+        this.options.context?.ligandNames
       const result = isCif
-        ? await checkCifResidues(file)
-        : await checkPdbResidues(file)
+        ? await checkCifResidues(file, names)
+        : await checkPdbResidues(file, names)
       if (result.valid) return true
       return this.createError({ message: result.message })
     }

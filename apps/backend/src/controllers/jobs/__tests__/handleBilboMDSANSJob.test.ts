@@ -44,7 +44,7 @@ vi.mock('fs-extra', () => ({
   }
 }))
 
-vi.mock('../index.js', () => ({
+vi.mock('../utils/jobUtils.js', () => ({
   writeJobParams: vi.fn(async () => {})
 }))
 
@@ -215,7 +215,7 @@ describe('handleBilboMDSANSJob', () => {
         d2o_fraction: 0.7,
         deuteration_fractions: { A: 0.5 }
       }),
-      { abortEarly: false }
+      { abortEarly: false, context: { ligandNames: new Set() } }
     )
   })
 
