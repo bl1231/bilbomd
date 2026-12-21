@@ -582,7 +582,7 @@ jobs:
     runs-on: [ubuntu-26.04]
     services:
       mongo:
-        image: mongo:8.3.17
+        image: mongo:8.3.18
         ports:
           - 27017:27017
         options: >-
@@ -1094,7 +1094,7 @@ jobs:
     runs-on: [ubuntu-26.04]
     services:
       mongo:
-        image: mongo:8.3.17
+        image: mongo:8.3.18
         ports:
           - 27017:27017
         options: >-
