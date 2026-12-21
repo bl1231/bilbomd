@@ -40,7 +40,7 @@ networks:
 services:
   # ------------------------------------------------------------------------------------
   mongodb:
-    image: mongo:8.3.17
+    image: mongo:8.3.18
     pull_policy: missing
     restart: always
     deploy:
@@ -69,7 +69,7 @@ services:
 
   # ------------------------------------------------------------------------------------
   redis:
-    image: redis:8.10.3
+    image: redis:8.12.2
     pull_policy: missing
     restart: always
     deploy:
