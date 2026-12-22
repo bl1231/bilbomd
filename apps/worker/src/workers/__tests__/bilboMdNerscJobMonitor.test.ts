@@ -8,9 +8,11 @@ import {
   parseStatusLine,
   queryNERSCForJobState
 } from '../bilboMdNerscJobMonitor.js'
+import { ResultsUnavailableError } from '../../helpers/errors.js'
 import { configureJobEvents } from '../../helpers/jobEvents.js'
 import {
   copyBilboMDResults,
+  sendBilboMDEmail,
   updateSingleJobStep
 } from '../../services/functions/job-monitor-functions.js'
 import { getSlurmStatusFile } from '../../services/functions/nersc-api-functions.js'
@@ -53,7 +55,7 @@ vi.mock('../../services/functions/job-monitor-functions.js', () => ({
 }))
 
 vi.mock('../../services/functions/prepare-results.js', () => ({
-  prepareBilboMDResults: vi.fn()
+  prepareBilboMDResults: vi.fn().mockResolvedValue(true)
 }))
 
 vi.mock('../../services/functions/nersc-md-constraints.js', () => ({
@@ -533,6 +535,7 @@ describe('monitorAndCleanupJobs usage events', () => {
     })
     vi.mocked(prepareBilboMDResults).mockImplementation(async () => {
       order.push('results')
+      return true
     })
 
     const job = await runPass('Running', 'COMPLETED')
@@ -540,6 +543,40 @@ describe('monitorAndCleanupJobs usage events', () => {
     expect(storeNerscMdConstraints).toHaveBeenCalledExactlyOnceWith(job)
     expect(order).toEqual(['copy', 'constraints', 'results'])
     expect(job.status).toBe('Completed')
+  })
+
+  it.each([
+    [
+      'the copy to CFS stays incomplete',
+      () =>
+        vi
+          .mocked(copyBilboMDResults)
+          .mockRejectedValueOnce(new ResultsUnavailableError('incomplete'))
+    ],
+    [
+      'the results cannot be prepared',
+      () => vi.mocked(prepareBilboMDResults).mockResolvedValueOnce(false)
+    ]
+  ])('fails the job and tells its owner when %s', async (_, breakIt) => {
+    breakIt()
+
+    const job = await runPass('Running', 'COMPLETED')
+
+    expect(job.status).toBe('Failed')
+    expect(job.cleanup_in_progress).toBe(false)
+    expect(sendJobFailedEmail).toHaveBeenCalledExactlyOnceWith(job)
+    expect(sendBilboMDEmail).not.toHaveBeenCalled()
+  })
+
+  it('leaves the job to be retried when the NERSC API is unreachable during the copy', async () => {
+    vi.mocked(prepareBilboMDResults).mockClear()
+    vi.mocked(copyBilboMDResults).mockRejectedValueOnce(new Error('ECONNRESET'))
+
+    const job = await runPass('Running', 'COMPLETED')
+
+    expect(job.status).toBe('Error')
+    expect(prepareBilboMDResults).not.toHaveBeenCalled()
+    expect(sendJobFailedEmail).not.toHaveBeenCalled()
   })
 
   it('stops polling jobs that are Completed, Failed or Cancelled', async () => {

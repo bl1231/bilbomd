@@ -419,31 +419,29 @@ invalid | model | line`
       expect(mockJob.save).toHaveBeenCalled()
     })
 
-    it('should handle missing PDB files gracefully', async () => {
-      ;(mockFs.readdir as any).mockResolvedValue(['ensembles_size_1.txt'])
+    // A partial ensemble looks like a complete one, so none is written
+    it.each([
+      ['every member', [false, false], 'missing 2 of 2 PDB files'],
+      ['one member', [true, false], 'missing 1 of 2 PDB files: foxs/run1/b.pdb']
+    ])(
+      'should fail without writing an ensemble when %s is missing',
+      async (_, exists, message) => {
+        ;(mockFs.readdir as any).mockResolvedValue(['ensembles_size_2.txt'])
+        ;(mockFs.readFile as any)
+          .mockResolvedValueOnce(`1 |  2.98 | x1 2.98 (1.05, -0.50)
+        1   | 0.590 (0.590, 1.000) | ../foxs/run1/a.pdb.dat (0.125)
+        2   | 0.410 (0.410, 0.800) | ../foxs/run1/b.pdb.dat (0.300)`)
+        for (const e of exists)
+          (mockFs.pathExists as any).mockResolvedValueOnce(e)
 
-      const ensembleContent = `1 |  2.98 | x1 2.98 (1.05, -0.50)
-        1   | 0.290 (0.290, 1.000) | ../foxs/run1/missing.pdb.dat (0.125)`
+        await expect(
+          assembleEnsemblePdbFiles({ DBjob: mockJob })
+        ).rejects.toThrow(message)
 
-      ;(mockFs.readFile as any).mockResolvedValueOnce(ensembleContent)
-      ;(mockFs.pathExists as any).mockResolvedValue(false) // PDB file doesn't exist
-
-      await assembleEnsemblePdbFiles({ DBjob: mockJob })
-
-      // Verify the ensemble was parsed correctly
-      expect(mockJob.results.classic.ensembles).toHaveLength(1)
-      expect(mockJob.results.classic.ensembles[0].models).toHaveLength(1)
-      expect(
-        mockJob.results.classic.ensembles[0].models[0].states
-      ).toHaveLength(1)
-
-      // pathExists should be called for each PDB file in the top model
-      expect(mockFs.pathExists).toHaveBeenCalledWith(
-        expect.stringContaining('missing.pdb')
-      )
-      expect(mockFs.writeFile).not.toHaveBeenCalled() // No ensemble file should be created
-      expect(mockJob.save).toHaveBeenCalled()
-    })
+        expect(mockFs.writeFile).not.toHaveBeenCalled()
+        expect(mockJob.save).not.toHaveBeenCalled()
+      }
+    )
 
     it('should handle no ensemble files found', async () => {
       ;(mockFs.readdir as any).mockResolvedValue(['other_file.txt'])
@@ -507,26 +505,6 @@ invalid | model | line`
       expect(mockFs.pathExists).toHaveBeenCalledWith(
         expect.stringContaining('foxs/run1/file.pdb')
       )
-    })
-
-    it('should handle partial PDB file availability', async () => {
-      ;(mockFs.readdir as any).mockResolvedValue(['ensembles_size_1.txt'])
-
-      const ensembleContent = `1 |  2.98 | x1 2.98 (1.05, -0.50)
-        1   | 0.290 (0.290, 1.000) | ../foxs/run1/file1.pdb.dat (0.125)
-        2   | 0.410 (0.410, 0.800) | ../foxs/run1/file2.pdb.dat (0.300)`
-
-      ;(mockFs.readFile as any).mockResolvedValueOnce(ensembleContent)
-      ;(mockFs.pathExists as any)
-        .mockResolvedValueOnce(true) // file1 exists
-        .mockResolvedValueOnce(false) // file2 doesn't exist
-      ;(mockFs.readFile as any).mockResolvedValueOnce('PDB content\nEND')
-      ;(mockFs.writeFile as any).mockResolvedValue(undefined)
-
-      await assembleEnsemblePdbFiles({ DBjob: mockJob })
-
-      expect(mockFs.pathExists).toHaveBeenCalledTimes(2)
-      expect(mockFs.writeFile).toHaveBeenCalled() // Should still create ensemble with available files
     })
 
     it('should initialize results object if not present', async () => {

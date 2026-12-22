@@ -32,6 +32,12 @@ export const NERSC_RETRY = {
   INITIAL_DELAY_MS: 200
 } as const
 
+// Copying a finished job from PSCRATCH to CFS. The Superfacility API kills the
+// copy after about 10 minutes; each attempt continues where the last stopped.
+export const NERSC_COPY = {
+  MAX_ATTEMPTS: 3
+} as const
+
 // Server configuration
 export const SERVER = {
   PORT: 3000

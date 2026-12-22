@@ -73,6 +73,9 @@ const submitJobToNersc = async (Job: IJob): Promise<string> => {
   }
 }
 
+// A task's status is one of these, or 'new' while it runs
+const FINISHED_TASK_STATUSES = ['completed', 'failed', 'cancelled']
+
 const monitorTaskAtNERSC = async (
   taskID: string
 ): Promise<TaskStatusResponse> => {
@@ -124,13 +127,32 @@ const monitorTaskAtNERSC = async (
     await new Promise((resolve) =>
       setTimeout(resolve, INTERVALS.NERSC_TASK_POLL)
     )
-  } while (status !== 'completed' && status !== 'failed')
+  } while (!FINISHED_TASK_STATUSES.includes(status))
 
   if (!statusResponse) {
     throw new Error('Failed to get a response from the NERSC API')
   }
 
   return statusResponse
+}
+
+// Why a command run by executeNerscScript failed, or undefined if it succeeded.
+// A task is 'completed' once its command has ended, even if the command failed
+// or was killed (exit code -15): the outcome is in the result, a JSON string.
+const nerscCommandError = (task: TaskStatusResponse): string | undefined => {
+  if (task.status !== 'completed') return `NERSC task ${task.status}`
+  let result: {
+    status?: string
+    exit_code?: number
+    error?: string
+  } | null
+  try {
+    result = JSON.parse(task.result)
+  } catch {
+    return `unreadable NERSC task result: ${task.result}`
+  }
+  if (result?.status === 'ok' && !result.exit_code) return undefined
+  return `command ended with status ${result?.status}, exit code ${result?.exit_code}${result?.error ? `: ${result.error}` : ''}`
 }
 
 // Reads a text file from the job's Slurm work dir on PSCRATCH while the job
@@ -179,6 +201,7 @@ export {
   executeNerscScript,
   submitJobToNersc,
   monitorTaskAtNERSC,
+  nerscCommandError,
   downloadNerscWorkFile,
   getSlurmStatusFile
 }

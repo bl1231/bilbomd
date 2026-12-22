@@ -329,6 +329,8 @@ const prepareResults = async (
       throw error
     }
   } catch (error) {
+    // No download is better than an incomplete one. handleError saves this.
+    DBjob.results_ready = false
     await handleError(error, DBjob, 'results')
   }
 }
@@ -404,8 +406,9 @@ const getNumEnsembles = async (logFile: string): Promise<number> => {
 }
 
 // The 'results' pipeline step: prepareResults wrapped in step status.
-// Failures are recorded on the step but not rethrown.
-const prepareBilboMDResults = async (DBjob: IJob): Promise<void> => {
+// Failures are recorded on the step but not rethrown, because BullMQ would run
+// the whole simulation again. Returns whether the results are ready.
+const prepareBilboMDResults = async (DBjob: IJob): Promise<boolean> => {
   try {
     await updateStepStatus(DBjob, 'results', {
       status: 'Running',
@@ -426,6 +429,7 @@ const prepareBilboMDResults = async (DBjob: IJob): Promise<void> => {
         status: 'Success',
         message: 'BilboMD job results gathered successfully.'
       })
+      return true
     } else {
       throw new Error('Invalid job type')
     }
@@ -439,6 +443,7 @@ const prepareBilboMDResults = async (DBjob: IJob): Promise<void> => {
       message: `Failed to gather BilboMD results: ${errorMessage}`
     })
     logger.error(`Error during prepareBilboMDResults job: ${errorMessage}`)
+    return false
   }
 }
 
