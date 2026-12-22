@@ -10,6 +10,7 @@ import {
   INerscInfo
 } from '@bilbomd/mongodb-schema'
 import { logger } from '../helpers/loggers.js'
+import { ResultsUnavailableError } from '../helpers/errors.js'
 import { config } from '../config/config.js'
 import axios from 'axios'
 import { nerscHttp } from '../services/functions/nersc-http.js'
@@ -659,7 +660,9 @@ const performJobCleanup = async (DBjob: IJob) => {
     // The Slurm job wrote the constraints the beamline pipelines store while
     // running; read them from the copied-back files before preparing results
     await storeNerscMdConstraints(DBjob)
-    await prepareBilboMDResults(DBjob)
+    if (!(await prepareBilboMDResults(DBjob))) {
+      throw new ResultsUnavailableError('could not prepare the results')
+    }
     await sendBilboMDEmail(DBjob, {
       message: 'Cleanup completed successfully.',
       error: false
@@ -677,7 +680,13 @@ const performJobCleanup = async (DBjob: IJob) => {
     const msg = error instanceof Error ? error.message : String(error)
     logger.error(`Error during cleanup for job ${jobid}: ${msg}`)
 
-    // Mark job as 'Error' and save
+    // Error is polled again on the next pass, which runs this cleanup again.
+    // Once the results can't be delivered, stop and tell the owner instead.
+    if (error instanceof ResultsUnavailableError) {
+      await markJobAsFailed(DBjob)
+      await sendJobFailedEmail(DBjob)
+      return
+    }
     DBjob.status = 'Error'
     await DBjob.save()
   }

@@ -7,11 +7,16 @@ import {
 } from '@bilbomd/mongodb-schema'
 import { Types } from 'mongoose'
 import { logger } from '../../helpers/loggers.js'
-import { getErrorMessage } from '../../helpers/errors.js'
+import {
+  getErrorMessage,
+  ResultsUnavailableError
+} from '../../helpers/errors.js'
 import { config } from '../../config/config.js'
+import { NERSC_COPY } from '../../config/constants.js'
 import {
   executeNerscScript,
-  monitorTaskAtNERSC
+  monitorTaskAtNERSC,
+  nerscCommandError
 } from './nersc-api-functions.js'
 import { sendJobCompleteEmail } from '../../helpers/mailer.js'
 import { wantsJobEmails } from '../../helpers/emailPreferences.js'
@@ -21,6 +26,29 @@ interface EmailMessage {
   error?: boolean
 }
 
+// Runs copy-back-to-cfs.sh until it reports a complete copy
+const copyFromScratchToCFS = async (uuid: string): Promise<void> => {
+  let failure: string | undefined
+  for (let attempt = 1; attempt <= NERSC_COPY.MAX_ATTEMPTS; attempt++) {
+    const copyID = await executeNerscScript(
+      config.scripts.copyFromScratchToCFSScript,
+      uuid
+    )
+    const copyResult = await monitorTaskAtNERSC(copyID)
+    logger.info(`copyResult: ${JSON.stringify(copyResult)}`)
+    failure = nerscCommandError(copyResult)
+    if (!failure) return
+    logger.warn(
+      `Copy to CFS attempt ${attempt} of ${NERSC_COPY.MAX_ATTEMPTS} failed for ${uuid}: ${failure}`
+    )
+  }
+  throw new ResultsUnavailableError(
+    `copy incomplete after ${NERSC_COPY.MAX_ATTEMPTS} attempts: ${failure}`
+  )
+}
+
+// Throws if the results are not all on CFS: ResultsUnavailableError when the
+// copy itself keeps failing, anything else when the NERSC API can't be reached
 const copyBilboMDResults = async (DBjob: IJob) => {
   try {
     await updateSingleJobStep(
@@ -36,13 +64,7 @@ const copyBilboMDResults = async (DBjob: IJob) => {
       'Copying results from PSCRATCH to CFS has started.'
     )
 
-    const copyID = await executeNerscScript(
-      config.scripts.copyFromScratchToCFSScript,
-      DBjob.uuid
-    )
-
-    const copyResult = await monitorTaskAtNERSC(copyID)
-    logger.info(`copyResult: ${JSON.stringify(copyResult)}`)
+    await copyFromScratchToCFS(DBjob.uuid)
 
     await updateSingleJobStep(
       DBjob,
@@ -74,6 +96,7 @@ const copyBilboMDResults = async (DBjob: IJob) => {
       `Failed to copy BilboMD results from PSCRATCH to CFS: ${errorMessage}`
     )
     logger.error(`Error during copyBilboMDResults job: ${errorMessage}`)
+    throw error
   }
 }
 

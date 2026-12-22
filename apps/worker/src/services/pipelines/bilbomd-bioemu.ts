@@ -46,7 +46,9 @@ const processBilboMDBioEmuJob = (MQjob: BullMQJob) =>
       {
         label: 'results',
         stepKey: 'results',
-        run: ({ job }) => prepareBilboMDResults(job),
+        run: async ({ job }) => {
+          await prepareBilboMDResults(job)
+        },
         progress: 99
       }
     ]

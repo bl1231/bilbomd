@@ -65,26 +65,22 @@ const assembleEnsemblePdbFiles = async ({
         logger.info(`  [${idx + 1}] ${pdbFile}`)
       })
 
-      // Check if files exist before trying to concatenate
-      const existingFiles = []
+      // An ensemble without all its members would look complete but be wrong
+      const missing: string[] = []
       for (const pdbFile of topModelPdbFiles) {
-        const exists = await fs.pathExists(pdbFile)
-        if (exists) {
-          existingFiles.push(pdbFile)
-        } else {
-          logger.warn(`PDB file does not exist: ${pdbFile}`)
-        }
+        if (!(await fs.pathExists(pdbFile))) missing.push(pdbFile)
+      }
+      if (missing.length > 0) {
+        throw new Error(
+          `Ensemble size ${ensembleSize} is missing ${missing.length} of ${topModelPdbFiles.length} PDB files: ${missing.map((pdbFile) => path.relative(jobDir, pdbFile)).join(', ')}`
+        )
       }
 
-      if (existingFiles.length > 0) {
-        await concatenateAndSaveAsEnsemble(
-          existingFiles,
-          ensembleSize,
-          resultsDir
-        )
-      } else {
-        logger.error(`No PDB files found for ensemble size ${ensembleSize}`)
-      }
+      await concatenateAndSaveAsEnsemble(
+        topModelPdbFiles,
+        ensembleSize,
+        resultsDir
+      )
     } else {
       logger.warn(`No top model found for ensemble size ${ensembleSize}`)
     }

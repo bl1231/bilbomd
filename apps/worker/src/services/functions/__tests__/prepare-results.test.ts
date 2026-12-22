@@ -67,7 +67,7 @@ describe('prepareBilboMDResults', () => {
   it('records an error, without throwing, for a job with no structure files', async () => {
     const job = { uuid: 'j1', data_file: 'exp.dat' } as unknown as IJob
 
-    await expect(prepareBilboMDResults(job)).resolves.toBeUndefined()
+    await expect(prepareBilboMDResults(job)).resolves.toBe(false)
 
     expect(statuses()).toEqual([
       ['results', 'Running'],
@@ -104,7 +104,7 @@ describe('prepareBilboMDResults', () => {
     handleErrorMock.mockRejectedValue(new Error('results step failed'))
     const job = { uuid: 'j2', pdb_file: 'model.pdb' } as unknown as IJob
 
-    await expect(prepareBilboMDResults(job)).resolves.toBeUndefined()
+    await expect(prepareBilboMDResults(job)).resolves.toBe(false)
 
     expect(handleErrorMock).toHaveBeenCalledWith(
       expect.any(Error),
@@ -118,5 +118,7 @@ describe('prepareBilboMDResults', () => {
     expect(updateStepStatusMock.mock.calls.at(-1)?.[2].message).toBe(
       'Failed to gather BilboMD results: results step failed'
     )
+    // The UI offers no download for these jobs
+    expect(job.results_ready).toBe(false)
   })
 })

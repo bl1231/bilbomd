@@ -243,7 +243,9 @@ export const analysisSteps = <J extends AnalysisJob>(
   {
     label: 'results',
     stepKey: 'results',
-    run: ({ job }) => prepareBilboMDResults(job),
+    run: async ({ job }) => {
+      await prepareBilboMDResults(job)
+    },
     progress: progress.results
   }
 ]
