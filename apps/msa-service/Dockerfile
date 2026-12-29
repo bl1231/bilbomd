@@ -34,7 +34,7 @@ RUN cmake -S MMseqs2 -B build -GNinja \
     && install -m 0755 build/src/mmseqs /opt/mmseqs
 
 # ------------------------------------------------------------------------------
-FROM golang:1.25-bookworm AS server-build
+FROM golang:1.27-bookworm AS server-build
 ARG MMSEQS_SERVER_COMMIT
 
 WORKDIR /opt/build
